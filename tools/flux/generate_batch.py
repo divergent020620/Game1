@@ -22,23 +22,24 @@ def get_json(url: str) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def build_flux_workflow(ckpt_name: str, prompt: str, width: int, height: int, seed: int, steps: int, cfg: float) -> dict:
-    return {
+def build_flux_workflow(ckpt_name: str, prompt: str, width: int, height: int, seed: int, steps: int, guidance: float) -> dict:
+    is_schnell = "schnell" in ckpt_name.lower()
+    workflow = {
         "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt_name}},
         "5": {"class_type": "EmptySD3LatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}},
         "6": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["4", 1]}},
-        "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["4", 1]}},
+        "7": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["6", 0]}},
         "3": {
             "class_type": "KSampler",
             "inputs": {
                 "seed": seed,
                 "steps": steps,
-                "cfg": cfg,
+                "cfg": 1.0,
                 "sampler_name": "euler",
                 "scheduler": "simple",
                 "denoise": 1.0,
                 "model": ["4", 0],
-                "positive": ["6", 0],
+                "positive": ["6", 0] if is_schnell else ["10", 0],
                 "negative": ["7", 0],
                 "latent_image": ["5", 0],
             },
@@ -46,6 +47,12 @@ def build_flux_workflow(ckpt_name: str, prompt: str, width: int, height: int, se
         "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
         "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "wenjianlu_flux", "images": ["8", 0]}},
     }
+    if not is_schnell:
+        workflow["10"] = {
+            "class_type": "FluxGuidance",
+            "inputs": {"guidance": guidance, "conditioning": ["6", 0]},
+        }
+    return workflow
 
 
 def main() -> None:

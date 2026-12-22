@@ -3,20 +3,20 @@
   "artDirection": "Dark Xuan-paper Chinese ink-wash Wuxia Cthulhu (single ink base + dual_state_ink_mutation.gdshader)",
   "overrideOrder": [".png (local RTX 4090 Flux)", ".jpg (Nano Banana)", ".svg (built-in layered vector ink)"],
   "assets": [
-    { "id": "bg_act1_qingcheng_gate", "role": "background", "path": "godot/Assets/Art/Backgrounds/bg_act1_qingcheng_gate.svg", "source": "tools/art/generate_ink_svgs.py" },
-    { "id": "bg_temple_hub", "role": "background", "path": "godot/Assets/Art/Backgrounds/bg_temple_hub.svg", "source": "tools/art/generate_ink_svgs.py" },
-    { "id": "hero_wuxia_wanderer", "role": "hero", "path": "godot/Assets/Art/Characters/hero_wuxia_wanderer.svg", "source": "tools/art/generate_ink_svgs.py" },
-    { "id": "enemy_01_sword_boy", "role": "enemy", "path": "godot/Assets/Art/Enemies/enemy_01_sword_boy.svg", "source": "tools/art/generate_ink_svgs.py" },
-    { "id": "enemy_02_gatekeeper", "role": "enemy", "path": "godot/Assets/Art/Enemies/enemy_02_gatekeeper.svg", "source": "tools/art/generate_ink_svgs.py" },
-    { "id": "enemy_04_wooden_puppet", "role": "enemy", "path": "godot/Assets/Art/Enemies/enemy_04_wooden_puppet.svg", "source": "tools/art/generate_ink_svgs.py" },
-    { "id": "enemy_06_discipline_elder", "role": "enemy", "path": "godot/Assets/Art/Enemies/enemy_06_discipline_elder.svg", "source": "tools/art/generate_ink_svgs.py" },
-    { "id": "boss_08_qingfeng", "role": "boss", "path": "godot/Assets/Art/Enemies/boss_08_qingfeng.svg", "source": "tools/art/generate_ink_svgs.py" },
-    { "id": "boss_09_xuanjizi", "role": "boss", "path": "godot/Assets/Art/Enemies/boss_09_xuanjizi.svg", "source": "tools/art/generate_ink_svgs.py" },
-    { "id": "card_attack_sword", "role": "card", "path": "godot/Assets/Art/Cards/card_attack_sword.svg", "source": "tools/art/generate_ink_svgs.py" },
+    { "id": "bg_act1_qingcheng_gate", "role": "background", "path": "godot/Assets/Art/Backgrounds/bg_act1_qingcheng_gate.png", "source": "flux1-dev-fp8-rtx4090" },
+    { "id": "bg_temple_hub", "role": "background", "path": "godot/Assets/Art/Backgrounds/bg_temple_hub.png", "source": "flux1-dev-fp8-rtx4090" },
+    { "id": "hero_wuxia_wanderer", "role": "hero", "path": "godot/Assets/Art/Characters/hero_wuxia_wanderer.png", "source": "flux1-dev-fp8-rtx4090" },
+    { "id": "enemy_01_sword_boy", "role": "enemy", "path": "godot/Assets/Art/Enemies/enemy_01_sword_boy.png", "source": "flux1-dev-fp8-rtx4090" },
+    { "id": "enemy_02_gatekeeper", "role": "enemy", "path": "godot/Assets/Art/Enemies/enemy_02_gatekeeper.png", "source": "flux1-dev-fp8-rtx4090" },
+    { "id": "enemy_04_wooden_puppet", "role": "enemy", "path": "godot/Assets/Art/Enemies/enemy_04_wooden_puppet.jpg", "source": "Nano Banana (image-generator)" },
+    { "id": "enemy_06_discipline_elder", "role": "enemy", "path": "godot/Assets/Art/Enemies/enemy_06_discipline_elder.jpg", "source": "Nano Banana (image-generator)" },
+    { "id": "boss_08_qingfeng", "role": "boss", "path": "godot/Assets/Art/Enemies/boss_08_qingfeng.jpg", "source": "Nano Banana (image-generator)" },
+    { "id": "boss_09_xuanjizi", "role": "boss", "path": "godot/Assets/Art/Enemies/boss_09_xuanjizi.jpg", "source": "Nano Banana (image-generator)" },
+    { "id": "card_attack_sword", "role": "card", "path": "godot/Assets/Art/Cards/card_attack_sword.png", "source": "flux1-dev-fp8-rtx4090" },
     { "id": "card_attack_commoner", "role": "card", "path": "godot/Assets/Art/Cards/card_attack_commoner.jpg", "source": "Nano Banana (image-generator)" },
     { "id": "card_parry_stance", "role": "card", "path": "godot/Assets/Art/Cards/card_parry_stance.jpg", "source": "Nano Banana (image-generator)" },
     { "id": "card_skill_qi", "role": "card", "path": "godot/Assets/Art/Cards/card_skill_qi.jpg", "source": "Nano Banana (image-generator)" },
     { "id": "card_ultimate_sky", "role": "card", "path": "godot/Assets/Art/Cards/card_ultimate_sky.jpg", "source": "Nano Banana (image-generator)" },
-    { "id": "card_pollution_whisper", "role": "card", "path": "godot/Assets/Art/Cards/card_pollution_whisper.svg", "source": "tools/art/generate_ink_svgs.py" }
+    { "id": "card_pollution_whisper", "role": "card", "path": "godot/Assets/Art/Cards/card_pollution_whisper.png", "source": "flux1-dev-fp8-rtx4090" }
   ]
 }

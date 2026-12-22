@@ -39,7 +39,7 @@ if (-not (Test-Path $comfyInner)) {
     $archivePath = Join-Path $InstallRoot "ComfyUI_windows_portable_nvidia.7z"
     $releaseUrl = "https://github.com/comfyanonymous/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia.7z"
     Write-Host "[Flux4090] Downloading ComfyUI Portable (CUDA, ~1.92 GB) via proxy $Proxy..."
-    curl.exe -x $Proxy -L --fail --retry 3 -C - --progress-bar -o $archivePath $releaseUrl
+    curl.exe -x $Proxy -L --fail --retry 10 --retry-delay 5 --speed-limit 50000 --speed-time 30 -C - --progress-bar -o $archivePath $releaseUrl
 
     $7z = Get-Command 7z -ErrorAction SilentlyContinue
     if ($null -eq $7z) {
@@ -61,18 +61,63 @@ New-Item -ItemType Directory -Force -Path $ckptDir | Out-Null
 # Use all-in-one FP8 checkpoint (includes UNET + CLIP-L + T5-XXL FP8 + VAE in one clean 17.25 GB file for RTX 4090)
 if ($Model -eq "dev") {
     $ckptName = "flux1-dev-fp8.safetensors"
-    $ckptUrl = "https://hf-mirror.com/Comfy-Org/flux1-dev/resolve/main/flux1-dev-fp8.safetensors"
+    $ckptUrl = "https://www.modelscope.cn/models/Comfy-Org/flux1-dev/resolve/master/flux1-dev-fp8.safetensors"
+    $minBytes = 17000000000
 } else {
     $ckptName = "flux1-schnell-fp8.safetensors"
-    $ckptUrl = "https://hf-mirror.com/Comfy-Org/flux1-schnell/resolve/main/flux1-schnell-fp8.safetensors"
+    $ckptUrl = "https://www.modelscope.cn/models/Comfy-Org/flux1-schnell/resolve/master/flux1-schnell-fp8.safetensors"
+    $minBytes = 17000000000
 }
 
 $ckptDest = Join-Path $ckptDir $ckptName
-if (-not (Test-Path $ckptDest)) {
-    Write-Host "[Flux4090] Downloading $ckptName (~17.25 GB direct from hf-mirror)..."
-    curl.exe --noproxy "*" -L --fail --retry 5 -C - --progress-bar -o $ckptDest $ckptUrl
-} else {
-    Write-Host "[Flux4090] Model already present: $ckptDest"
+$needDownload = $true
+if (Test-Path $ckptDest) {
+    $existingLen = (Get-Item $ckptDest).Length
+    if ($existingLen -ge $minBytes) {
+        Write-Host "[Flux4090] Model already present and verified: $ckptDest ($existingLen bytes)"
+        $needDownload = $false
+    } else {
+        Write-Host "[Flux4090] Found partial checkpoint ($existingLen bytes), resuming download..."
+    }
+}
+
+if ($needDownload) {
+    $aria2Cmd = Get-Command aria2c -ErrorAction SilentlyContinue
+    if ($null -eq $aria2Cmd) {
+        $wingetAria = Get-ChildItem -Path "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\aria2.aria2*" -Filter "aria2c.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($null -ne $wingetAria) {
+            $aria2Exe = $wingetAria.FullName
+        } else {
+            $aria2Exe = $null
+        }
+    } else {
+        $aria2Exe = $aria2Cmd.Source
+    }
+
+    $downloaded = $false
+    if ($null -ne $aria2Exe) {
+        Write-Host "[Flux4090] Downloading $ckptName (~17.25 GB direct from ModelScope via aria2c 8x)..."
+        & $aria2Exe --all-proxy="" --no-proxy="*" -x 8 -s 8 -k 4M --file-allocation=none -c --summary-interval=15 -d $ckptDir -o $ckptName $ckptUrl
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $ckptDest) -and (Get-Item $ckptDest).Length -ge $minBytes) {
+            $downloaded = $true
+        } else {
+            Write-Host "[Flux4090] aria2c exited with $LASTEXITCODE, falling back to curl.exe..."
+        }
+    }
+
+    if (-not $downloaded) {
+        Write-Host "[Flux4090] Downloading $ckptName (~17.25 GB direct from ModelScope via curl.exe)..."
+        curl.exe --noproxy "*" -L --fail --retry 10 --retry-delay 5 --speed-limit 500000 --speed-time 30 -C - --progress-bar -o $ckptDest $ckptUrl
+        if ($LASTEXITCODE -ne 0) {
+            throw "curl.exe failed to download $ckptName (exit code $LASTEXITCODE)."
+        }
+    }
+
+    $finalLen = if (Test-Path $ckptDest) { (Get-Item $ckptDest).Length } else { 0 }
+    if ($finalLen -lt $minBytes) {
+        throw "Downloaded checkpoint $ckptDest is truncated ($finalLen bytes < $minBytes bytes)."
+    }
+    Write-Host "[Flux4090] Verified checkpoint size: $finalLen bytes"
 }
 
 # Create one-click local API server launcher
