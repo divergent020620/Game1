@@ -72,5 +72,8 @@ public sealed class RunState
     public List<CardDefinition> MarketCards { get; } = new();
     public int MarketCardPrice { get; internal set; } = 55;
     public int MarketRemoveCost { get; internal set; } = 60;
+    public int PostCombatHeal { get; internal set; }
+    public int InnHealPercent { get; internal set; } = 30;
+    public string? OriginTokenId { get; internal set; }
     public bool IsAmbushCombat { get; internal set; }
 }

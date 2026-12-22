@@ -65,6 +65,7 @@ internal enum CliScenario
     Sprint2,
     Sprint3Bot,
     Sprint4Run,
+    Sprint5Meta,
 }
 
 internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string Archetype, string? DataDirectory, bool ShowHelp, CliScenario Scenario)
@@ -73,7 +74,7 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string Archet
 
     public const string Usage = """
         Usage: WenJianLu.HeadlessCli [options]
-          --scenario <name>    Scenario to run: sprint1, sprint2, sprint3-bot, or sprint4-run
+          --scenario <name>    Scenario to run: sprint1, sprint2, sprint3-bot, sprint4-run, or sprint5-meta
           --seed <ulong>       Master RNG seed for deterministic simulation (default: 202601)
           --turns <int>        Maximum number of full player turns (default: 3; sprint1 only)
           --runs <int>         Number of simulated combats for sprint3-bot (default: 1000)
@@ -86,6 +87,7 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string Archet
           dotnet run --project src/WenJianLu.HeadlessCli -- --scenario sprint2 --seed 202602
           dotnet run --project src/WenJianLu.HeadlessCli -- --scenario sprint3-bot --runs 1000 --seed 202603
           dotnet run --project src/WenJianLu.HeadlessCli -- --scenario sprint4-run --seed 202604 --archetype qingcheng
+          dotnet run --project src/WenJianLu.HeadlessCli -- --scenario sprint5-meta --seed 202605
         """;
 
     public static bool TryParse(string[] args, out CliOptions options, out string? error)
@@ -133,7 +135,7 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string Archet
                     if (!TryReadValue(args, ref index, name, inlineValue, out string scenarioText, out error)) return false;
                     if (!TryParseScenario(scenarioText, out scenario))
                     {
-                        error = $"invalid --scenario value '{scenarioText}': expected 'sprint1', 'sprint2', 'sprint3-bot', or 'sprint4-run'";
+                        error = $"invalid --scenario value '{scenarioText}': expected 'sprint1', 'sprint2', 'sprint3-bot', 'sprint4-run', or 'sprint5-meta'";
                         return false;
                     }
                     break;
@@ -214,6 +216,9 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string Archet
             case "sprint4-run":
                 scenario = CliScenario.Sprint4Run;
                 return true;
+            case "sprint5-meta":
+                scenario = CliScenario.Sprint5Meta;
+                return true;
             default:
                 scenario = CliScenario.Sprint1;
                 return false;
@@ -262,6 +267,7 @@ internal static class DataDirectoryLocator
             CliScenario.Sprint2 => [Sprint2CardsFileName, Sprint2EnemiesFileName],
             CliScenario.Sprint3Bot => [Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Sprint2EnemiesFileName, KungFuFileName],
             CliScenario.Sprint4Run => [Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Act1EnemiesFileName, KungFuFileName, Act1EncountersFileName],
+            CliScenario.Sprint5Meta => [CardsFileName, Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Act1EnemiesFileName, KungFuFileName, Act1EncountersFileName],
             _ => [CardsFileName, EnemiesFileName],
         };
 

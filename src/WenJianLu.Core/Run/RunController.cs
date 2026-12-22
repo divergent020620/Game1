@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using WenJianLu.Core.Data;
@@ -7,6 +8,8 @@ using WenJianLu.Core.Encounters;
 using WenJianLu.Core.Engine;
 using WenJianLu.Core.Events;
 using WenJianLu.Core.Map;
+using WenJianLu.Core.Meta;
+using WenJianLu.Core.Persistence;
 using WenJianLu.Core.Rng;
 
 namespace WenJianLu.Core.Run;
@@ -93,6 +96,217 @@ public sealed class RunController
             ultimate: ult);
     }
 
+    /// <summary>
+    /// Starts an Act 1 run using cross-run <see cref="MetaSaveData"/>:
+    /// applies Meridian modifiers (1–4 + 5–8 hooks) and builds the starting deck/kungfu/token
+    /// from the validated 12-point loadout over <paramref name="starterCatalog"/>.
+    /// </summary>
+    public BuiltStartingLoadout StartNewRunWithMeta(
+        ulong masterSeed,
+        MetaSaveData meta,
+        CardCatalog starterCatalog,
+        string? archetypeOverride = null,
+        int initialInsight = 0,
+        int? budgetOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(meta);
+        ArgumentNullException.ThrowIfNull(starterCatalog);
+
+        var modifiers = MeridianService.ComputeRunModifiers(meta);
+        var built = LibraryLoadoutService.BuildStartingLoadout(
+            meta,
+            meta.ActiveLoadout,
+            starterCatalog,
+            _mergedCards,
+            _kungFus,
+            budgetOverride);
+
+        string normalized = !string.IsNullOrWhiteSpace(archetypeOverride)
+            ? (string.Equals(archetypeOverride, "COMMONER", StringComparison.OrdinalIgnoreCase) ? "COMMONER" : "QINGCHENG")
+            : (string.Equals(built.OriginTokenId, LibraryLoadoutService.TokenRedContract, StringComparison.Ordinal) ? "COMMONER" : "QINGCHENG");
+
+        _rng = new RngContext(masterSeed);
+        _combatCounter = 0;
+        ActiveCombat = null;
+
+        var map = InkScrollMapGenerator.GenerateAct1(_rng.MapRng, masterSeed);
+        var kf = new KungFuManager();
+        kf.EquipMain(built.MainKungFu);
+        var ult = new UltimateSlotModule();
+
+        State = new RunState(
+            masterSeed,
+            normalized,
+            act: 1,
+            maxHp: modifiers.BaseMaxHp,
+            initialInsight: initialInsight,
+            insightThreshold: InsightService.DefaultThreshold,
+            map: map,
+            starterDeck: built.StartingDeck,
+            kungFu: kf,
+            ultimate: ult)
+        {
+            Silver = 40 + modifiers.StartingSilverBonus,
+            PostCombatHeal = modifiers.PostCombatHeal,
+            InnHealPercent = modifiers.InnHealPercent,
+            MarketCardPrice = Math.Max(10, 55 * (100 - modifiers.MarketDiscountPercent) / 100),
+            MarketRemoveCost = Math.Max(15, 60 - modifiers.MarketRemoveDiscount),
+            OriginTokenId = built.OriginTokenId,
+        };
+
+        return built;
+    }
+
+    /// <summary>
+    /// Captures a node-boundary <see cref="RunStateSnapshot"/> for <c>run_state.json</c>.
+    /// Refuses mid-combat snapshots to uphold Engineering Red Line #3.
+    /// </summary>
+    public RunStateSnapshot CaptureNodeSnapshot()
+    {
+        EnsureRun();
+        if (State.Phase == RunPhase.InCombat || ActiveCombat is not null)
+        {
+            throw new InvalidOperationException("Cannot capture run_state.json mid-combat; save only at map node boundaries.");
+        }
+
+        return new RunStateSnapshot
+        {
+            SaveVersion = RunStateSnapshot.CurrentSaveVersion,
+            MasterSeed = State.MasterSeed.ToString(CultureInfo.InvariantCulture),
+            Archetype = State.Archetype,
+            Act = State.Act,
+            Phase = State.Phase.ToString(),
+            MaxHp = State.MaxHp,
+            CurrentHp = State.CurrentHp,
+            Silver = State.Silver,
+            Insight = State.Insight,
+            InsightThreshold = State.InsightThreshold,
+            CombatInsightPoints = State.CombatInsightPoints,
+            PostCombatHeal = State.PostCombatHeal,
+            InnHealPercent = State.InnHealPercent,
+            MarketCardPrice = State.MarketCardPrice,
+            MarketRemoveCost = State.MarketRemoveCost,
+            OriginTokenId = State.OriginTokenId,
+            CurrentNodeId = State.CurrentNodeId,
+            VisitedNodeIds = new List<string>(State.VisitedNodeIds),
+            CompletedEncounterIds = State.CompletedEncounterIds.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            StoryFlags = State.StoryFlags.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            DeckCardIds = State.Deck.Select(c => c.Id).ToList(),
+            PendingRewardCardIds = State.PendingRewardCards.Select(c => c.Id).ToList(),
+            MarketCardIds = State.MarketCards.Select(c => c.Id).ToList(),
+            ActiveEncounterId = State.ActiveEncounter?.Id,
+            LastEncounterResultText = State.LastEncounterResultText,
+            IsAmbushCombat = State.IsAmbushCombat,
+            MainKungFu = State.KungFu.MainSlot is { } main
+                ? new KungFuSlotDto { Id = main.Definition.Id, Level = main.Level, BreakthroughProgress = main.BreakthroughProgress }
+                : null,
+            SubKungFu = State.KungFu.SubSlot is { } sub
+                ? new KungFuSlotDto { Id = sub.Definition.Id, Level = sub.Level, BreakthroughProgress = sub.BreakthroughProgress }
+                : null,
+            PermanentTraitIds = State.KungFu.PermanentTraitIds.ToList(),
+            UltimateCardId = State.Ultimate.SlottedUltimate?.Id,
+            CombatCounter = _combatCounter,
+            MapRngState = RngStateDto.FromTuple(_rng!.MapRng.GetState()),
+            DeckRngState = RngStateDto.FromTuple(_rng!.DeckRng.GetState()),
+            AiRngState = RngStateDto.FromTuple(_rng!.AiRng.GetState()),
+        };
+    }
+
+    /// <summary>Restores this controller from a persisted <see cref="RunStateSnapshot"/> with bit-identical RNG state.</summary>
+    public void RestoreFromSnapshot(RunStateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        if (!ulong.TryParse(snapshot.MasterSeed, NumberStyles.None, CultureInfo.InvariantCulture, out ulong masterSeed))
+        {
+            throw new InvalidDataException($"Invalid masterSeed '{snapshot.MasterSeed}'.");
+        }
+
+        if (!Enum.TryParse<RunPhase>(snapshot.Phase, ignoreCase: true, out var phase) || phase == RunPhase.InCombat)
+        {
+            throw new InvalidDataException($"Invalid node snapshot phase '{snapshot.Phase}'.");
+        }
+
+        var mapGenRng = new RngContext(masterSeed);
+        var map = InkScrollMapGenerator.GenerateAct1(mapGenRng.MapRng, masterSeed);
+
+        var restoredRng = new RngContext(masterSeed);
+        var mapState = snapshot.MapRngState.ToTuple();
+        var deckState = snapshot.DeckRngState.ToTuple();
+        var aiState = snapshot.AiRngState.ToTuple();
+        restoredRng.MapRng.RestoreState(mapState.S0, mapState.S1, mapState.S2, mapState.S3);
+        restoredRng.DeckRng.RestoreState(deckState.S0, deckState.S1, deckState.S2, deckState.S3);
+        restoredRng.AiRng.RestoreState(aiState.S0, aiState.S1, aiState.S2, aiState.S3);
+
+        var deck = snapshot.DeckCardIds.Select(id => _mergedCards.CardsById[id]).ToArray();
+
+        var kf = new KungFuManager();
+        if (snapshot.MainKungFu is not null)
+        {
+            kf.EquipMain(_kungFus.KungfusById[snapshot.MainKungFu.Id], snapshot.MainKungFu.Level, snapshot.MainKungFu.BreakthroughProgress);
+        }
+
+        if (snapshot.SubKungFu is not null)
+        {
+            kf.EquipSub(_kungFus.KungfusById[snapshot.SubKungFu.Id], snapshot.SubKungFu.Level, snapshot.SubKungFu.BreakthroughProgress);
+        }
+
+        foreach (string traitId in snapshot.PermanentTraitIds)
+        {
+            var matchingKf = _kungFus.Kungfus.FirstOrDefault(k => string.Equals(k.RespecInheritance.TraitId, traitId, StringComparison.Ordinal));
+            if (matchingKf is not null)
+            {
+                kf.AddPermanentTrait(matchingKf.RespecInheritance);
+            }
+        }
+
+        var ult = new UltimateSlotModule();
+        if (!string.IsNullOrWhiteSpace(snapshot.UltimateCardId))
+        {
+            ult.Equip(_mergedCards.CardsById[snapshot.UltimateCardId]);
+        }
+
+        var state = new RunState(
+            masterSeed,
+            snapshot.Archetype,
+            snapshot.Act,
+            snapshot.MaxHp,
+            snapshot.Insight,
+            snapshot.InsightThreshold,
+            map,
+            deck,
+            kf,
+            ult)
+        {
+            CurrentHp = snapshot.CurrentHp,
+            Silver = snapshot.Silver,
+            CombatInsightPoints = snapshot.CombatInsightPoints,
+            PostCombatHeal = snapshot.PostCombatHeal,
+            InnHealPercent = snapshot.InnHealPercent,
+            MarketCardPrice = snapshot.MarketCardPrice,
+            MarketRemoveCost = snapshot.MarketRemoveCost,
+            OriginTokenId = snapshot.OriginTokenId,
+            CurrentNodeId = snapshot.CurrentNodeId,
+            Phase = phase,
+            ActiveEncounter = !string.IsNullOrWhiteSpace(snapshot.ActiveEncounterId)
+                ? _act1Encounters.EncountersById[snapshot.ActiveEncounterId]
+                : null,
+            LastEncounterResultText = snapshot.LastEncounterResultText,
+            IsAmbushCombat = snapshot.IsAmbushCombat,
+        };
+
+        state.VisitedNodeIds.AddRange(snapshot.VisitedNodeIds);
+        foreach (string encId in snapshot.CompletedEncounterIds) state.CompletedEncounterIds.Add(encId);
+        foreach (string flag in snapshot.StoryFlags) state.StoryFlags.Add(flag);
+        foreach (string cardId in snapshot.PendingRewardCardIds) state.PendingRewardCards.Add(_mergedCards.CardsById[cardId]);
+        foreach (string cardId in snapshot.MarketCardIds) state.MarketCards.Add(_mergedCards.CardsById[cardId]);
+
+        _rng = restoredRng;
+        _combatCounter = snapshot.CombatCounter;
+        ActiveCombat = null;
+        State = state;
+    }
+
     public IReadOnlyList<string> GetSelectableNodeIds()
     {
         EnsureRun();
@@ -168,6 +382,10 @@ public sealed class RunController
 
         int silverGain = State.IsAmbushCombat ? 20 : currentNode?.NodeType == MapNodeType.Elite ? 45 : 25;
         State.Silver += silverGain;
+        if (State.PostCombatHeal > 0)
+        {
+            State.CurrentHp = Math.Min(State.MaxHp, State.CurrentHp + State.PostCombatHeal);
+        }
         State.IsAmbushCombat = false;
         PopulateRewardCards(3);
         State.Phase = RunPhase.CombatReward;
@@ -225,7 +443,7 @@ public sealed class RunController
     {
         EnsureRun();
         if (State.Phase != RunPhase.InInn) return 0;
-        int heal = Math.Max(1, State.MaxHp * 30 / 100);
+        int heal = Math.Max(1, State.MaxHp * State.InnHealPercent / 100);
         int before = State.CurrentHp;
         State.CurrentHp = Math.Min(State.MaxHp, State.CurrentHp + heal);
         return State.CurrentHp - before;

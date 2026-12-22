@@ -4,6 +4,8 @@ using WenJianLu.Core.Encounters;
 using WenJianLu.Core.Engine;
 using WenJianLu.Core.Events;
 using WenJianLu.Core.Map;
+using WenJianLu.Core.Meta;
+using WenJianLu.Core.Persistence;
 using WenJianLu.Core.Run;
 using WenJianLu.Core.Simulation;
 
@@ -26,8 +28,135 @@ internal static class HeadlessReplay
             CliScenario.Sprint2 => RunSprint2(options, dataDirectory),
             CliScenario.Sprint3Bot => RunSprint3Bot(options, dataDirectory),
             CliScenario.Sprint4Run => RunSprint4Run(options, dataDirectory),
+            CliScenario.Sprint5Meta => RunSprint5Meta(options, dataDirectory),
             _ => RunSprint1(options, dataDirectory),
         };
+
+    private static int RunSprint5Meta(CliOptions options, string dataDirectory)
+    {
+        var starter = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.CardsFileName));
+        var sprint2 = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Sprint2CardsFileName));
+        var qc = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.QingChengCardsFileName));
+        var sj = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.CommonerCardsFileName));
+        var merged = JsonDataLoader.MergeCardCatalogs(starter, sprint2, qc, sj);
+        var enemies = JsonDataLoader.LoadEnemiesFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Act1EnemiesFileName));
+        var kungFus = KungFuDataLoader.LoadFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.KungFuFileName));
+        var encounters = EncounterDataLoader.LoadFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Act1EncountersFileName));
+
+        string tempDir = Path.Combine(Path.GetTempPath(), "wenjianlu_cli_s5_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        string metaPath = Path.Combine(tempDir, "meta_save.json");
+        string runPath = Path.Combine(tempDir, "run_state.json");
+
+        try
+        {
+            Console.WriteLine($"[Config] scenario=sprint5-meta seed={options.Seed} dataDir={dataDirectory}");
+
+            // 1. Complete a quick Act 1 run and settle in the Temple
+            var run1 = new RunController(merged, qc, sj, enemies, kungFus, encounters);
+            run1.StartNewRun(options.Seed, "QINGCHENG", initialInsight: 65);
+            AdvanceRunNodes(run1, 3);
+            var meta = new MetaSaveData();
+            var settlement = TempleSettlementService.SettleRun(meta, run1.State);
+            Console.WriteLine($"[Settlement] Insight+={settlement.CombatInsightGained} Scrolls+={settlement.MartialScrollsGained} (HighInsightBonus={settlement.HighInsightBonusScrolls}) SeenCards={meta.Codex.SeenCardIds.Count} SeenKungFus={meta.Codex.SeenKungFuIds.Count}");
+
+            // 2. Unlock Meridians 1..2 + unlock seen cards/kungfu + configure loadout
+            meta.Currencies.CombatInsight += 400;
+            meta.Currencies.MartialScrolls += 60;
+            MeridianService.TryUnlockNextTier(meta, MeridianService.IdRen, out _);
+            MeridianService.TryUnlockNextTier(meta, MeridianService.IdRen, out _);
+            MeridianService.TryUnlockNextTier(meta, MeridianService.IdChong, out _);
+            LibraryLoadoutService.TryUnlockCard(meta, merged, "qc_bajian", out _);
+            LibraryLoadoutService.TryUnlockKungFu(meta, kungFus, "kf_zixia", out _);
+            LibraryLoadoutService.TryUnlockToken(meta, LibraryLoadoutService.TokenQingChengTassel, out _);
+
+            meta.ActiveLoadout = new ActiveLoadoutConfig
+            {
+                EquippedKungFuId = "kf_zixia",
+                ReplacedCardIds = ["qc_bajian"],
+                OriginTokenId = LibraryLoadoutService.TokenQingChengTassel,
+            };
+
+            // 3. Atomic save + reload meta_save.json
+            MetaSaveSerializer.SaveToFile(metaPath, meta);
+            var reloadedMeta = MetaSaveSerializer.LoadFromFile(metaPath).Data;
+            Console.WriteLine($"[MetaSave] Ren=T{reloadedMeta.GetMeridianTier(MeridianService.IdRen)} Chong=T{reloadedMeta.GetMeridianTier(MeridianService.IdChong)} Insight={reloadedMeta.Currencies.CombatInsight} Scrolls={reloadedMeta.Currencies.MartialScrolls}");
+
+            // 4. Start Run 2 with Meta loadout, save node snapshot mid-run, restore & verify identical hash
+            var run2 = new RunController(merged, qc, sj, enemies, kungFus, encounters);
+            var built = run2.StartNewRunWithMeta(options.Seed + 1, reloadedMeta, starter, budgetOverride: 12);
+            Console.WriteLine($"[Loadout] Deck={built.StartingDeck.Count} MainKungFu={built.MainKungFu.Id} Token={built.OriginTokenId} Points={built.UsedPoints}/{built.MaxPoints} MaxHp={run2.State.MaxHp}");
+
+            AdvanceRunNodes(run2, 1);
+            var snapshot = run2.CaptureNodeSnapshot();
+            string preHash = run2.ComputeRunHash();
+            RunStateSerializer.SaveToFile(runPath, snapshot);
+            AdvanceRunNodes(run2, 2);
+            string uninterruptedHash = run2.ComputeRunHash();
+
+            var restored = new RunController(merged, qc, sj, enemies, kungFus, encounters);
+            restored.RestoreFromSnapshot(RunStateSerializer.LoadFromFile(runPath).Data);
+            string postRestoreHash = restored.ComputeRunHash();
+            AdvanceRunNodes(restored, 2);
+            string continuedHash = restored.ComputeRunHash();
+
+            bool hashMatch = string.Equals(preHash, postRestoreHash, StringComparison.Ordinal)
+                && string.Equals(uninterruptedHash, continuedHash, StringComparison.Ordinal);
+
+            Console.WriteLine();
+            Console.WriteLine("=== Sprint 5 Meta & Persistence Summary ===");
+            Console.WriteLine($"SnapshotPreHash:  {preHash}");
+            Console.WriteLine($"SnapshotPostHash: {postRestoreHash}");
+            Console.WriteLine($"ContinuedHash:    {continuedHash}");
+            Console.WriteLine($"DeterministicMatch: {hashMatch}");
+            return hashMatch ? 0 : 1;
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static void AdvanceRunNodes(RunController controller, int nodeSteps)
+    {
+        int completed = 0;
+        int guard = 0;
+        while (completed < nodeSteps && controller.State.Phase is not (RunPhase.Victory or RunPhase.Defeat) && guard++ < 40)
+        {
+            switch (controller.State.Phase)
+            {
+                case RunPhase.MapNavigation:
+                    var selectable = controller.GetSelectableNodeIds();
+                    if (selectable.Count == 0) return;
+                    controller.SelectMapNode(selectable[0]);
+                    break;
+                case RunPhase.InCombat:
+                    controller.RunAutomatedBotCombat();
+                    if (controller.State.Phase is RunPhase.Victory or RunPhase.Defeat) completed++;
+                    break;
+                case RunPhase.CombatReward:
+                    if (controller.State.PendingRewardCards.Count > 0) controller.ChooseCardReward(0);
+                    else controller.SkipCardReward();
+                    completed++;
+                    break;
+                case RunPhase.InEncounter:
+                    var enc = controller.State.ActiveEncounter!;
+                    var opt = enc.Options.First(o => EncounterResolver.IsOptionUnlocked(o, controller.State));
+                    controller.ResolveEncounterOption(opt.Id);
+                    if (controller.State.Phase == RunPhase.MapNavigation) completed++;
+                    break;
+                case RunPhase.InInn:
+                    controller.InnRest();
+                    controller.LeaveInn();
+                    completed++;
+                    break;
+                case RunPhase.InMarket:
+                    controller.LeaveMarket();
+                    completed++;
+                    break;
+            }
+        }
+    }
 
     private static int RunSprint4Run(CliOptions options, string dataDirectory)
     {

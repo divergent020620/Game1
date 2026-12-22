@@ -41,3 +41,12 @@ Godot 4.8 灰盒战斗场景 MUST 使用 `Control` 锚点与 `Container` 容器�
 #### Scenario: 多分辨率无头布局检查与演示冒烟通过
 - **WHEN** 在完成 `dotnet build` 后执行 Godot 4.8 无头冒烟与多分辨率 UI 布局检查脚本
 - **THEN** 进程退出码为 0，零 `ERROR:` / `SCRIPT ERROR`，所有可见 UI 控件位于视口矩形内，且控制台打印 Sprint 2 灰盒桥接完成标记
+
+### Requirement: 破庙闭关灰盒场景必须展示奇经八脉与 12 点悟性配装并通过双分辨率无头自检
+
+The presentation layer SHALL provide `godot/Scenes/TempleGreybox.tscn` driven by `TempleGreyboxController.cs` using pure Godot Control greybox layout (zero generated art assets), displaying currency bar, scrollable Meridian progression (Meridians 1–8 with 7/8 sigil state), and scrollable Library unlock + 12-point loadout controls, and SHALL pass headless layout containment checks at `1280×720` and `1536×648` via `godot/Tests/TestTempleGreyboxLayout.gd`.
+
+#### Scenario: 双分辨率无头布局与演示断言通过
+- **WHEN** 运行 `Godot_v4.8-stable_mono_win64_console.exe --headless --path godot --script res://Tests/TestTempleGreyboxLayout.gd`
+- **THEN** 所有可见非滚动控件均位于视口边界内，`RunSprint5TempleDemoAndAssertState()` 返回 `ok = true`，且进程以退出码 0 结束
+

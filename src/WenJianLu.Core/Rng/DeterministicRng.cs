@@ -95,6 +95,20 @@ public sealed class DeterministicRng
         return (_s0, _s1, _s2, _s3);
     }
 
+    /// <summary>Restores the exact 256-bit Xoshiro256** internal state from a persisted node snapshot.</summary>
+    public void RestoreState(ulong s0, ulong s1, ulong s2, ulong s3)
+    {
+        if ((s0 | s1 | s2 | s3) == 0UL)
+        {
+            throw new ArgumentException("Xoshiro256** state cannot be all zeros.");
+        }
+
+        _s0 = s0;
+        _s1 = s1;
+        _s2 = s2;
+        _s3 = s3;
+    }
+
     private ulong NextBoundedUInt64(ulong range)
     {
         // Reject the lowest (2^64 mod range) outputs so every residue is equally likely.
