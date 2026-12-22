@@ -66,6 +66,7 @@ internal enum CliScenario
     Sprint3Bot,
     Sprint4Run,
     Sprint5Meta,
+    Sprint5BBalance,
 }
 
 internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string Archetype, string? DataDirectory, bool ShowHelp, CliScenario Scenario)
@@ -74,7 +75,7 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string Archet
 
     public const string Usage = """
         Usage: WenJianLu.HeadlessCli [options]
-          --scenario <name>    Scenario to run: sprint1, sprint2, sprint3-bot, sprint4-run, or sprint5-meta
+          --scenario <name>    Scenario to run: sprint1, sprint2, sprint3-bot, sprint4-run, sprint5-meta, or sprint5b-balance
           --seed <ulong>       Master RNG seed for deterministic simulation (default: 202601)
           --turns <int>        Maximum number of full player turns (default: 3; sprint1 only)
           --runs <int>         Number of simulated combats for sprint3-bot (default: 1000)
@@ -219,6 +220,9 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string Archet
             case "sprint5-meta":
                 scenario = CliScenario.Sprint5Meta;
                 return true;
+            case "sprint5b-balance":
+                scenario = CliScenario.Sprint5BBalance;
+                return true;
             default:
                 scenario = CliScenario.Sprint1;
                 return false;
@@ -268,6 +272,7 @@ internal static class DataDirectoryLocator
             CliScenario.Sprint3Bot => [Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Sprint2EnemiesFileName, KungFuFileName],
             CliScenario.Sprint4Run => [Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Act1EnemiesFileName, KungFuFileName, Act1EncountersFileName],
             CliScenario.Sprint5Meta => [CardsFileName, Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Act1EnemiesFileName, KungFuFileName, Act1EncountersFileName],
+            CliScenario.Sprint5BBalance => [CardsFileName, Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Act1EnemiesFileName, KungFuFileName, Act1EncountersFileName],
             _ => [CardsFileName, EnemiesFileName],
         };
 

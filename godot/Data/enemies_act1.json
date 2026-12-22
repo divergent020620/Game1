@@ -155,7 +155,7 @@
         },
         {
           "step": 1,
-          "normal": { "name": "剑戒护身", "style": "BUFF", "damage": 0, "hits": 1, "block": 12, "selfStrength": 1 },
+          "normal": { "name": "剑戒护身", "style": "BUFF", "damage": 0, "hits": 1, "block": 12, "selfStrength": 1, "playerInsightDelta": 5 },
           "corrupted": { "name": "颅骨生刃", "style": "BUFF", "damage": 0, "hits": 1, "block": 14, "selfStrength": 2 }
         }
       ]
@@ -172,7 +172,7 @@
       "loopActions": [
         {
           "step": 0,
-          "normal": { "name": "毒烟灼肺", "style": "TOXIC", "damage": 8, "hits": 1, "block": 0, "internalInjury": 3 },
+          "normal": { "name": "毒烟灼肺", "style": "TOXIC", "damage": 8, "hits": 1, "block": 0, "internalInjury": 3, "playerInsightDelta": 6 },
           "corrupted": { "name": "尸脂黑烟", "style": "TOXIC", "damage": 10, "hits": 1, "block": 0, "internalInjury": 3, "injectCardId": "pol_whisper", "injectCount": 1, "injectZone": "DISCARD_PILE" }
         },
         {
@@ -208,7 +208,7 @@
             },
             {
               "step": 2,
-              "normal": { "name": "连珠催契", "style": "FAST", "damage": 6, "hits": 2, "block": 0, "selfStrength": 1 },
+              "normal": { "name": "连珠催契", "style": "FAST", "damage": 6, "hits": 2, "block": 0, "selfStrength": 1, "playerInsightDelta": 6 },
               "corrupted": { "name": "催命死账", "style": "TOXIC", "damage": 10, "hits": 1, "block": 0, "pierce": true, "injectCardId": "pol_whisper", "injectCount": 2, "injectZone": "DISCARD_PILE" }
             }
           ]
@@ -217,7 +217,7 @@
           "phaseId": "PHASE_2",
           "transitionAction": {
             "step": 0,
-            "normal": { "name": "封账查库", "style": "BUFF", "damage": 0, "hits": 1, "block": 18, "cleanseDebuffs": true, "selfStrength": 2 },
+            "normal": { "name": "封账查库", "style": "BUFF", "damage": 0, "hits": 1, "block": 18, "cleanseDebuffs": true, "selfStrength": 2, "playerInsightDelta": 10 },
             "corrupted": { "name": "血肉平账", "style": "BUFF", "damage": 0, "hits": 1, "block": 12, "cleanseDebuffs": true, "resetPosture": true, "enableAura": "aura_balance_books", "injectCardId": "pol_whisper", "injectCount": 2, "injectZone": "DISCARD_PILE" }
           },
           "loopActions": [
@@ -251,7 +251,7 @@
           "loopActions": [
             {
               "step": 0,
-              "normal": { "name": "三星连剑", "style": "FAST", "damage": 5, "hits": 3, "block": 0 },
+              "normal": { "name": "三星连剑", "style": "FAST", "damage": 5, "hits": 3, "block": 0, "playerInsightDelta": 6 },
               "corrupted": { "name": "星芒穿刺", "style": "FAST", "damage": 6, "hits": 3, "block": 0, "playerInsightDelta": 2 }
             },
             {
@@ -275,7 +275,7 @@
           "phaseId": "PHASE_2",
           "transitionAction": {
             "step": 0,
-            "normal": { "name": "太极逆转", "style": "BUFF", "damage": 0, "hits": 1, "block": 16, "thorns": 6 },
+            "normal": { "name": "太极逆转", "style": "BUFF", "damage": 0, "hits": 1, "block": 16, "thorns": 6, "playerInsightDelta": 10 },
             "corrupted": { "name": "星海裂穹", "style": "BUFF", "damage": 0, "hits": 1, "block": 18, "thorns": 6, "enableAura": "aura_star_gaze" }
           },
           "loopActions": [

@@ -89,9 +89,27 @@ public partial class CombatEventBridge : Node
         return Consume(GetEngine().EndPlayerTurn());
     }
 
+    public CommandResult UsePotion(string potionId, int? targetEnemyIndex = null)
+    {
+        return Consume(GetEngine().UsePotion(potionId, targetEnemyIndex));
+    }
+
+    /// <summary>Attaches this bridge to an already-started RunController combat engine (embedded StS2 combat mode).</summary>
+    public void AttachExistingEngine(CombatEngine engine)
+    {
+        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
+        _totalEvents = engine.AllEvents.Count;
+        _recentLogLines.Clear();
+        foreach (CombatEvent evt in engine.AllEvents.TakeLast(24))
+        {
+            _recentLogLines.Add($"#{evt.Sequence} [T{evt.TurnNumber}] {evt.EventType}");
+        }
+    }
+
     public CombatSnapshot GetSnapshot() => GetEngine().GetSnapshot();
 
-    public EffectiveCardView GetEffectiveCardView(CardInstanceSnapshot card) => GetEngine().GetEffectiveCardView(card);
+    public EffectiveCardView GetEffectiveCardView(CardInstanceSnapshot card, int? previewTargetEnemyIndex = null)
+        => GetEngine().GetEffectiveCardView(card, previewTargetEnemyIndex);
 
     public string ComputeStateHash() => GetEngine().ComputeStateHash();
 

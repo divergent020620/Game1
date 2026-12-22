@@ -5,6 +5,7 @@ using WenJianLu.Core.Deck;
 using WenJianLu.Core.Domain;
 using WenJianLu.Core.Events;
 using WenJianLu.Core.Rng;
+using WenJianLu.Core.Run;
 
 namespace WenJianLu.Core.Engine;
 
@@ -34,6 +35,7 @@ public sealed class CombatEngine
     private IDisposable? _powerSubscription;
     private CardCatalog? _cardCatalog;
     private EnemyCatalog? _enemyCatalog;
+    private CombatStartOptions _startOptions = new();
     private List<CombatEvent>? _batch;
     private long _sequence;
     private bool _commandActive;
@@ -61,7 +63,8 @@ public sealed class CombatEngine
         int initialInsight = 0, int insightThreshold = 60,
         CardCatalog? cardCatalog = null, EnemyCatalog? enemyCatalog = null,
         KungFuManager? kungFuManager = null, UltimateSlotModule? ultimateSlot = null,
-        bool isEliteOrBossEncounter = true, int? initialHp = null)
+        bool isEliteOrBossEncounter = true, int? initialHp = null,
+        CombatStartOptions? startOptions = null)
     {
         if (_commandActive) return Reject("A combat command is already resolving.");
         if (_state?.Outcome == CombatOutcome.Ongoing) return Reject("Combat is already running.");
@@ -91,6 +94,11 @@ public sealed class CombatEngine
             _parry = new PostureParryResolver();
             _kungFu = kungFuManager;
             _ultimate = ultimateSlot;
+            _startOptions = startOptions ?? new CombatStartOptions();
+            if (_kungFu is not null && _startOptions.BreakthroughThresholdReductionPercent > 0)
+            {
+                _kungFu.BreakthroughThresholdReductionPercent = _startOptions.BreakthroughThresholdReductionPercent;
+            }
 
             // Apply permanent trait MaxHp adjustments before initializing PlayerState.
             int effectiveMaxHp = playerMaxHp;
@@ -107,7 +115,11 @@ public sealed class CombatEngine
                 _kungFu.CheckAndApplyYanhuoPermanentPurify(_insight);
             }
 
-            var cards = starterDeck.Select((definition, i) => new CardInstance(i + 1, definition)).ToList();
+            var cards = starterDeck.Select((definition, i) =>
+            {
+                bool upgraded = _startOptions.DeckUpgradedFlags is { } flags && i < flags.Count && flags[i];
+                return new CardInstance(i + 1, definition, upgraded);
+            }).ToList();
             DeckShuffler.Shuffle(cards, _rng.DeckRng);
             var ids = new HashSet<string>(StringComparer.Ordinal) { PlayerId };
             var runtimeEnemies = enemies.Select(definition =>
@@ -148,6 +160,9 @@ public sealed class CombatEngine
 
             // Combat-start KungFu & PermanentTrait effects
             ApplyCombatStartKungFuAndTraits();
+
+            // Sprint 5B: Meridian & Origin Token combat-start hooks
+            ApplyCombatStartOptionsHooks();
 
             CheckOutcome();
             if (State.Outcome == CombatOutcome.Ongoing) StartPlayerTurn();
@@ -343,7 +358,68 @@ public sealed class CombatEngine
             // Sprint 4: Boss & Act 1 enemy Wage Ledger counter hooks (e.g., QingFeng -4 posture & suspend 平账)
             ExecuteInline(() => _context!.ExecuteLedgerAuditBossHooks());
 
+            // Sprint 5B: enc_06_wall_iou story flag LEDGER_EXTRA_POSTURE_BREAK -> -2 posture to all living enemies
+            if (_startOptions.LedgerExtraPostureBreak)
+            {
+                ExecuteInline(() =>
+                {
+                    foreach (var enemy in State.Enemies)
+                    {
+                        if (State.Outcome != CombatOutcome.Ongoing) return;
+                        if (enemy.Hp > 0)
+                        {
+                            _context!.BreakPosture(enemy.EnemyId, 2);
+                        }
+                    }
+                });
+            }
+
             ResolveActions();
+        });
+    }
+
+    /// <summary>Uses a Wuxia potion during the player's turn, emitting standard combat events.</summary>
+    public CommandResult UsePotion(string potionId, int? targetEnemyIndex = null)
+    {
+        var rejection = ValidatePlayerCommand();
+        if (rejection is not null) return Reject(rejection);
+        if (!PotionCatalog.TryGet(potionId, out var potion) || potion is null)
+            return Reject($"Unknown potion '{potionId}'.");
+        if (potion.RequiresEnemyTarget)
+        {
+            if (targetEnemyIndex is null || targetEnemyIndex.Value < 0 || targetEnemyIndex.Value >= State.Enemies.Count)
+                return Reject("Potion requires a valid living enemy target.");
+            if (State.Enemies[targetEnemyIndex.Value].Hp <= 0)
+                return Reject("Target enemy is already defeated.");
+        }
+
+        return RunCommand(() =>
+        {
+            ExecuteInline(() =>
+            {
+                switch (potion.Id)
+                {
+                    case PotionCatalog.IdJinChuang:
+                        _context!.Heal(PlayerId, 15);
+                        break;
+                    case PotionCatalog.IdHuoQi:
+                        _context!.GainQi(2);
+                        break;
+                    case PotionCatalog.IdPoJia:
+                        var enemy = State.Enemies[targetEnemyIndex!.Value];
+                        _context!.BreakPosture(enemy.EnemyId, 3);
+                        break;
+                    case PotionCatalog.IdQingXin:
+                        _context!.ModifyInsight(-12);
+                        _context!.DrawCards(2);
+                        break;
+                    case PotionCatalog.IdTieBu:
+                        _context!.GainBlock(PlayerId, 12);
+                        break;
+                }
+            });
+            ResolveActions();
+            CheckOutcome();
         });
     }
 
@@ -365,8 +441,8 @@ public sealed class CombatEngine
         });
     }
 
-    /// <summary>Read-only pre-resolved card face for the UI: dual-state text/cost, combo highlight, and targeting hint.</summary>
-    public EffectiveCardView GetEffectiveCardView(CardInstanceSnapshot card)
+    /// <summary>Read-only pre-resolved card face for the UI: dual-state text/cost, combo highlight, targeting hint, and StS2 dynamic preview numbers.</summary>
+    public EffectiveCardView GetEffectiveCardView(CardInstanceSnapshot card, int? previewTargetEnemyIndex = null)
     {
         ArgumentNullException.ThrowIfNull(card);
         _ = State; // Combat must have started.
@@ -380,10 +456,15 @@ public sealed class CombatEngine
         bool highlightFinisher = comboRole == ComboRole.Finisher && stage == ComboStage.Chained;
         bool unplayable = definition.Unplayable && !(definition.Id == WhisperCardId && State.Player.WhisperPlayableCost0ThisTurn);
 
+        var (baseDmg, previewDmg, hits, baseBlk, previewBlk, postureBreak, previewSummary) =
+            ComputeCardPreview(definition, effective, card.Upgraded, highlightFinisher, previewTargetEnemyIndex);
+
+        string displayName = card.Upgraded ? $"{effective.Name}+" : effective.Name;
+
         return new EffectiveCardView(
             card.InstanceId,
             definition.Id,
-            effective.Name,
+            displayName,
             effective.FlavorText,
             effectiveCost,
             definition.CardType,
@@ -397,7 +478,15 @@ public sealed class CombatEngine
             highlightFinisher,
             highlightOpener,
             RequiresEnemyTarget(effective.Effects),
-            card.RuntimeCounter);
+            card.RuntimeCounter,
+            card.Upgraded,
+            previewDmg,
+            baseDmg,
+            hits,
+            previewBlk,
+            baseBlk,
+            postureBreak,
+            previewSummary);
     }
 
     /// <summary>Only synchronous event listeners inside an active resolution may inject derived actions.</summary>
@@ -826,7 +915,8 @@ public sealed class CombatEngine
         }
         _context!.CurrentComboContext = null;
         Emit(new TurnStartedEvent(NextSeq(), State.TurnNumber, CombatSide.Player, State.Player.CurrentQi));
-        int drawCount = Math.Max(0, State.Player.CardsPerTurn + State.Player.NextTurnDrawDelta);
+        int extraFirstTurn = State.TurnNumber == 1 ? Math.Max(0, _startOptions.FirstTurnExtraDraw) : 0;
+        int drawCount = Math.Max(0, State.Player.CardsPerTurn + State.Player.NextTurnDrawDelta + extraFirstTurn);
         State.Player.NextTurnDrawDelta = 0;
         State.Deck.Draw(drawCount, _rng!.DeckRng, Emit, NextSeq, State.TurnNumber);
         ApplyTurnStartKungFuAndPowers(isFirstTurn: State.TurnNumber == 1);
@@ -942,7 +1032,14 @@ public sealed class CombatEngine
             {
                 if (State.Outcome != CombatOutcome.Ongoing) return false;
                 if (card.Definition.Id != WhisperCardId) continue;
-                ExecuteInline(() => _context!.DealDamage(WhisperCardId, PlayerId, WhisperEndTurnDamage, ignoreBlock: true));
+                ExecuteInline(() =>
+                {
+                    _context!.DealDamage(WhisperCardId, PlayerId, WhisperEndTurnDamage, ignoreBlock: true);
+                    if (_startOptions.EnableWhisperInsightPressure)
+                    {
+                        _context!.ModifyInsight(3);
+                    }
+                });
                 CheckOutcome();
                 if (State.Outcome != CombatOutcome.Ongoing) return false;
             }
@@ -1300,6 +1397,153 @@ public sealed class CombatEngine
         finally { _publishingDepth--; }
     }
     private static CommandResult Reject(string reason) => new(false, reason, Array.Empty<CombatEvent>());
+
+    private void ApplyCombatStartOptionsHooks()
+    {
+        ExecuteInline(() =>
+        {
+            if (_startOptions.StartingGrudge > 0)
+            {
+                _context!.GrantLedgerGrudge(_startOptions.StartingGrudge, "MeridianStartingGrudge");
+            }
+
+            if (string.Equals(_startOptions.OriginTokenId, "tok_qc_tassel", StringComparison.Ordinal))
+            {
+                _context!.GainResource("SWORD_INTENT", 1);
+            }
+            else if (string.Equals(_startOptions.OriginTokenId, "tok_red_contract", StringComparison.Ordinal))
+            {
+                _context!.GrantLedgerGrudge(1, "OriginTokenRedContract");
+                var firstEnemy = State.Enemies.FirstOrDefault(e => e.Hp > 0);
+                if (firstEnemy is not null)
+                {
+                    _context!.ApplyDebt(firstEnemy.EnemyId, 2, "OriginTokenRedContract");
+                }
+            }
+        });
+    }
+
+    private (int BaseDamage, int PreviewDamage, int Hits, int BaseBlock, int PreviewBlock, int PostureBreak, string Summary)
+        ComputeCardPreview(
+            CardDefinition definition,
+            CardStateDefinition effective,
+            bool upgraded,
+            bool highlightFinisher,
+            int? previewTargetEnemyIndex)
+    {
+        int baseDmg = 0;
+        int hits = 1;
+        int baseBlk = 0;
+        int postureBreak = 0;
+        int drawCards = 0;
+        int debtApply = 0;
+        int insightDelta = 0;
+
+        foreach (var eff in effective.Effects)
+        {
+            int val = upgraded ? eff.Upgraded : eff.Base;
+            switch (eff.Op.ToUpperInvariant())
+            {
+                case "DEAL_DAMAGE":
+                case "CONSUME_RESOURCE_DAMAGE":
+                case "CONSUME_DEBT_DAMAGE":
+                    if (baseDmg == 0)
+                    {
+                        baseDmg = val;
+                        hits = Math.Max(1, eff.Hits);
+                    }
+                    break;
+                case "GAIN_BLOCK":
+                case "APPLY_PARRY":
+                    baseBlk += val;
+                    break;
+                case "BREAK_POSTURE":
+                    postureBreak += val;
+                    break;
+                case "DRAW_CARDS":
+                    drawCards += val;
+                    break;
+                case "APPLY_DEBT":
+                    debtApply += val;
+                    break;
+                case "MODIFY_INSIGHT":
+                    insightDelta += val;
+                    break;
+            }
+        }
+
+        int previewDmg = baseDmg;
+        if (previewDmg > 0)
+        {
+            if (highlightFinisher && State.Player.SwordIntent > 0)
+            {
+                previewDmg += State.Player.SwordIntent * 3;
+            }
+
+            if (highlightFinisher)
+            {
+                previewDmg = (int)Math.Floor(previewDmg * 1.5);
+            }
+
+            if (State.Player.WeakTurns > 0)
+            {
+                previewDmg = Math.Max(1, (int)Math.Floor(previewDmg * 0.75));
+            }
+
+            EnemyState? target = null;
+            if (previewTargetEnemyIndex.HasValue
+                && previewTargetEnemyIndex.Value >= 0
+                && previewTargetEnemyIndex.Value < State.Enemies.Count)
+            {
+                target = State.Enemies[previewTargetEnemyIndex.Value];
+            }
+
+            if (target is { Hp: > 0 } && (target.IsStunned || target.VulnerableTurns > 0))
+            {
+                previewDmg = (int)Math.Floor(previewDmg * 1.5);
+            }
+
+            if (_ledger.AuditEmpowerActive)
+            {
+                previewDmg += _ledger.AuditBonusTrueDamage;
+            }
+        }
+
+        int previewBlk = State.Player.NoBlockThisTurn ? 0 : baseBlk;
+
+        var parts = new List<string>(4);
+        if (previewDmg > 0)
+        {
+            parts.Add(hits > 1 ? $"伤 {previewDmg}×{hits}" : $"伤 {previewDmg}");
+        }
+        if (baseBlk > 0)
+        {
+            parts.Add($"架势 {previewBlk}");
+        }
+        if (postureBreak > 0)
+        {
+            parts.Add($"破定 {postureBreak}");
+        }
+        if (debtApply > 0)
+        {
+            parts.Add($"欠账+{debtApply}");
+        }
+        if (drawCards > 0)
+        {
+            parts.Add($"抽 {drawCards}");
+        }
+        if (insightDelta != 0)
+        {
+            parts.Add(insightDelta > 0 ? $"窥真+{insightDelta}" : $"窥真{insightDelta}");
+        }
+        if (definition.ParryStyle is "SOFT" or "HARD")
+        {
+            parts.Add(definition.ParryStyle == "SOFT" ? "柔破刚" : "刚破快");
+        }
+
+        string summary = parts.Count > 0 ? string.Join(" · ", parts) : effective.FlavorText;
+        return (baseDmg, previewDmg, hits, baseBlk, previewBlk, postureBreak, summary);
+    }
 
     private sealed record EnemyHitAction(string EnemyId, EnemyIntentDefinition Intent) : ICombatAction
     {

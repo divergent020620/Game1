@@ -328,4 +328,12 @@ public sealed record EffectiveCardView(
     bool ComboHighlightFinisher,
     bool ComboHighlightOpener,
     bool RequiresEnemyTarget,
-    int RuntimeCounter);
+    int RuntimeCounter,
+    bool IsUpgraded = false,
+    int PreviewDamage = 0,
+    int BaseDamage = 0,
+    int PreviewHits = 1,
+    int PreviewBlock = 0,
+    int BaseBlock = 0,
+    int PreviewPostureBreak = 0,
+    string PreviewSummary = "");

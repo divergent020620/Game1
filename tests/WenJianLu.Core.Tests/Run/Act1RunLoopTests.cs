@@ -126,8 +126,10 @@ public sealed class Act1RunLoopTests
                     Assert.Equal(fusion.FusedUltimate.Id, ctrl.State.Ultimate.SlottedUltimate!.Id);
 
                     int insightBefore = ctrl.State.Insight;
+                    string mainBeforeRespec = ctrl.State.KungFu.MainSlot!.Definition.Id;
                     var respec = ctrl.InnRespecKungFu(isSubSlot: false);
-                    Assert.Equal("kf_suanpan", respec.RemovedKungFuId);
+                    Assert.Equal(mainBeforeRespec, respec.RemovedKungFuId);
+                    Assert.Null(ctrl.State.KungFu.MainSlot);
                     Assert.True(ctrl.State.Insight <= insightBefore);
                     Assert.True(ctrl.LeaveInn());
                     Assert.Equal(RunPhase.MapNavigation, ctrl.State.Phase);

@@ -70,8 +70,28 @@ public sealed class RunStateSnapshot
     public List<string> CompletedEncounterIds { get; set; } = new();
     public List<string> StoryFlags { get; set; } = new();
     public List<string> DeckCardIds { get; set; } = new();
+    public List<bool> DeckUpgradedFlags { get; set; } = new();
+    public List<string> Potions { get; set; } = new();
+    public int MaxPotionSlots { get; set; } = 2;
     public List<string> PendingRewardCardIds { get; set; } = new();
+    public int PendingRewardSilver { get; set; }
+    public string? PendingRewardPotionId { get; set; }
+    public bool RewardSilverClaimed { get; set; }
+    public bool RewardPotionClaimed { get; set; }
+    public bool RewardCardClaimed { get; set; }
     public List<string> MarketCardIds { get; set; } = new();
+    public string? MarketPotionId { get; set; }
+    public int MarketRemovalCount { get; set; }
+    public int FreeMarketRefreshRemaining { get; set; }
+    public bool InnActionUsed { get; set; }
+    public bool SubKungFuSlotUnlocked { get; set; } = true;
+    public int MaxRespecTraits { get; set; } = 2;
+    public bool UltimateSlotUnlocked { get; set; } = true;
+    public bool UltimateStartReady { get; set; } = true;
+    public int BreakthroughThresholdReductionPercent { get; set; }
+    public bool InnMartialFusionUnlocked { get; set; } = true;
+    public int FirstTurnExtraDraw { get; set; }
+    public int StartingGrudge { get; set; }
     public string? ActiveEncounterId { get; set; }
     public string? LastEncounterResultText { get; set; }
     public bool IsAmbushCombat { get; set; }

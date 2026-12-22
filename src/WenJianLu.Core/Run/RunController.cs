@@ -130,7 +130,11 @@ public sealed class RunController
         ActiveCombat = null;
 
         var map = InkScrollMapGenerator.GenerateAct1(_rng.MapRng, masterSeed);
-        var kf = new KungFuManager();
+        var kf = new KungFuManager
+        {
+            BreakthroughThresholdReductionPercent = modifiers.BreakthroughThresholdReductionPercent,
+            MaxRespecTraits = modifiers.MaxRespecTraits,
+        };
         kf.EquipMain(built.MainKungFu);
         var ult = new UltimateSlotModule();
 
@@ -147,11 +151,21 @@ public sealed class RunController
             ultimate: ult)
         {
             Silver = 40 + modifiers.StartingSilverBonus,
+            MaxPotionSlots = modifiers.PotionSlots,
             PostCombatHeal = modifiers.PostCombatHeal,
             InnHealPercent = modifiers.InnHealPercent,
             MarketCardPrice = Math.Max(10, 55 * (100 - modifiers.MarketDiscountPercent) / 100),
             MarketRemoveCost = Math.Max(15, 60 - modifiers.MarketRemoveDiscount),
+            FreeMarketRefreshRemaining = modifiers.FreeMarketRefreshCount,
             OriginTokenId = built.OriginTokenId,
+            SubKungFuSlotUnlocked = modifiers.SubKungFuSlotUnlocked,
+            MaxRespecTraits = modifiers.MaxRespecTraits,
+            UltimateSlotUnlocked = modifiers.UltimateSlotUnlocked,
+            UltimateStartReady = modifiers.UltimateStartReady,
+            BreakthroughThresholdReductionPercent = modifiers.BreakthroughThresholdReductionPercent,
+            InnMartialFusionUnlocked = modifiers.InnMartialFusionUnlocked,
+            FirstTurnExtraDraw = modifiers.FirstTurnExtraDraw,
+            StartingGrudge = modifiers.StartingGrudge,
         };
 
         return built;
@@ -192,8 +206,28 @@ public sealed class RunController
             CompletedEncounterIds = State.CompletedEncounterIds.OrderBy(x => x, StringComparer.Ordinal).ToList(),
             StoryFlags = State.StoryFlags.OrderBy(x => x, StringComparer.Ordinal).ToList(),
             DeckCardIds = State.Deck.Select(c => c.Id).ToList(),
+            DeckUpgradedFlags = new List<bool>(State.DeckUpgradedFlags),
+            Potions = new List<string>(State.Potions),
+            MaxPotionSlots = State.MaxPotionSlots,
             PendingRewardCardIds = State.PendingRewardCards.Select(c => c.Id).ToList(),
+            PendingRewardSilver = State.PendingRewardSilver,
+            PendingRewardPotionId = State.PendingRewardPotionId,
+            RewardSilverClaimed = State.RewardSilverClaimed,
+            RewardPotionClaimed = State.RewardPotionClaimed,
+            RewardCardClaimed = State.RewardCardClaimed,
             MarketCardIds = State.MarketCards.Select(c => c.Id).ToList(),
+            MarketPotionId = State.MarketPotionId,
+            MarketRemovalCount = State.MarketRemovalCount,
+            FreeMarketRefreshRemaining = State.FreeMarketRefreshRemaining,
+            InnActionUsed = State.InnActionUsed,
+            SubKungFuSlotUnlocked = State.SubKungFuSlotUnlocked,
+            MaxRespecTraits = State.MaxRespecTraits,
+            UltimateSlotUnlocked = State.UltimateSlotUnlocked,
+            UltimateStartReady = State.UltimateStartReady,
+            BreakthroughThresholdReductionPercent = State.BreakthroughThresholdReductionPercent,
+            InnMartialFusionUnlocked = State.InnMartialFusionUnlocked,
+            FirstTurnExtraDraw = State.FirstTurnExtraDraw,
+            StartingGrudge = State.StartingGrudge,
             ActiveEncounterId = State.ActiveEncounter?.Id,
             LastEncounterResultText = State.LastEncounterResultText,
             IsAmbushCombat = State.IsAmbushCombat,
@@ -240,7 +274,11 @@ public sealed class RunController
 
         var deck = snapshot.DeckCardIds.Select(id => _mergedCards.CardsById[id]).ToArray();
 
-        var kf = new KungFuManager();
+        var kf = new KungFuManager
+        {
+            BreakthroughThresholdReductionPercent = snapshot.BreakthroughThresholdReductionPercent,
+            MaxRespecTraits = snapshot.MaxRespecTraits,
+        };
         if (snapshot.MainKungFu is not null)
         {
             kf.EquipMain(_kungFus.KungfusById[snapshot.MainKungFu.Id], snapshot.MainKungFu.Level, snapshot.MainKungFu.BreakthroughProgress);
@@ -285,6 +323,24 @@ public sealed class RunController
             InnHealPercent = snapshot.InnHealPercent,
             MarketCardPrice = snapshot.MarketCardPrice,
             MarketRemoveCost = snapshot.MarketRemoveCost,
+            MarketRemovalCount = snapshot.MarketRemovalCount,
+            MarketPotionId = snapshot.MarketPotionId,
+            FreeMarketRefreshRemaining = snapshot.FreeMarketRefreshRemaining,
+            InnActionUsed = snapshot.InnActionUsed,
+            MaxPotionSlots = Math.Max(1, snapshot.MaxPotionSlots),
+            PendingRewardSilver = snapshot.PendingRewardSilver,
+            PendingRewardPotionId = snapshot.PendingRewardPotionId,
+            RewardSilverClaimed = snapshot.RewardSilverClaimed,
+            RewardPotionClaimed = snapshot.RewardPotionClaimed,
+            RewardCardClaimed = snapshot.RewardCardClaimed,
+            SubKungFuSlotUnlocked = snapshot.SubKungFuSlotUnlocked,
+            MaxRespecTraits = snapshot.MaxRespecTraits,
+            UltimateSlotUnlocked = snapshot.UltimateSlotUnlocked,
+            UltimateStartReady = snapshot.UltimateStartReady,
+            BreakthroughThresholdReductionPercent = snapshot.BreakthroughThresholdReductionPercent,
+            InnMartialFusionUnlocked = snapshot.InnMartialFusionUnlocked,
+            FirstTurnExtraDraw = snapshot.FirstTurnExtraDraw,
+            StartingGrudge = snapshot.StartingGrudge,
             OriginTokenId = snapshot.OriginTokenId,
             CurrentNodeId = snapshot.CurrentNodeId,
             Phase = phase,
@@ -296,6 +352,16 @@ public sealed class RunController
         };
 
         state.VisitedNodeIds.AddRange(snapshot.VisitedNodeIds);
+        state.DeckUpgradedFlags.Clear();
+        if (snapshot.DeckUpgradedFlags is { Count: > 0 })
+        {
+            state.DeckUpgradedFlags.AddRange(snapshot.DeckUpgradedFlags);
+        }
+        state.SyncDeckUpgradeFlags();
+        if (snapshot.Potions is { Count: > 0 })
+        {
+            state.Potions.AddRange(snapshot.Potions);
+        }
         foreach (string encId in snapshot.CompletedEncounterIds) state.CompletedEncounterIds.Add(encId);
         foreach (string flag in snapshot.StoryFlags) state.StoryFlags.Add(flag);
         foreach (string cardId in snapshot.PendingRewardCardIds) state.PendingRewardCards.Add(_mergedCards.CardsById[cardId]);
@@ -333,7 +399,7 @@ public sealed class RunController
         switch (node.NodeType)
         {
             case MapNodeType.Combat:
-                StartCombatForNode(PickNormalEnemies(), isEliteOrBoss: false);
+                StartCombatForNode(PickNormalEnemies(node.Row), isEliteOrBoss: false);
                 break;
             case MapNodeType.Elite:
                 StartCombatForNode(PickEliteEnemies(), isEliteOrBoss: true);
@@ -346,6 +412,7 @@ public sealed class RunController
                 EnterEncounter(node);
                 break;
             case MapNodeType.Inn:
+                State.InnActionUsed = false;
                 State.Phase = RunPhase.InInn;
                 break;
             case MapNodeType.Market:
@@ -381,7 +448,13 @@ public sealed class RunController
         }
 
         int silverGain = State.IsAmbushCombat ? 20 : currentNode?.NodeType == MapNodeType.Elite ? 45 : 25;
-        State.Silver += silverGain;
+        State.PendingRewardSilver = silverGain;
+        State.RewardSilverClaimed = false;
+        State.RewardPotionClaimed = false;
+        State.RewardCardClaimed = false;
+        State.PendingRewardPotionId = _rng!.MapRng.NextInt(100) < 45
+            ? PotionCatalog.AllPotions[_rng.MapRng.NextInt(PotionCatalog.AllPotions.Count)].Id
+            : null;
         if (State.PostCombatHeal > 0)
         {
             State.CurrentHp = Math.Min(State.MaxHp, State.CurrentHp + State.PostCombatHeal);
@@ -392,13 +465,42 @@ public sealed class RunController
         return true;
     }
 
+    public bool ClaimRewardSilver()
+    {
+        EnsureRun();
+        if (State.Phase != RunPhase.CombatReward || State.RewardSilverClaimed || State.PendingRewardSilver <= 0)
+            return false;
+        State.Silver += State.PendingRewardSilver;
+        State.RewardSilverClaimed = true;
+        return true;
+    }
+
+    public bool ClaimRewardPotion()
+    {
+        EnsureRun();
+        if (State.Phase != RunPhase.CombatReward || State.RewardPotionClaimed || string.IsNullOrWhiteSpace(State.PendingRewardPotionId))
+            return false;
+        if (State.Potions.Count >= State.MaxPotionSlots)
+            return false;
+        State.Potions.Add(State.PendingRewardPotionId);
+        State.RewardPotionClaimed = true;
+        return true;
+    }
+
     public bool ChooseCardReward(int index)
     {
         EnsureRun();
         if (State.Phase != RunPhase.CombatReward) return false;
         if (index < 0 || index >= State.PendingRewardCards.Count) return false;
+        if (!State.RewardSilverClaimed && State.PendingRewardSilver > 0)
+        {
+            State.Silver += State.PendingRewardSilver;
+            State.RewardSilverClaimed = true;
+        }
         State.Deck.Add(State.PendingRewardCards[index]);
+        State.DeckUpgradedFlags.Add(false);
         State.PendingRewardCards.Clear();
+        State.RewardCardClaimed = true;
         State.Phase = RunPhase.MapNavigation;
         return true;
     }
@@ -407,8 +509,54 @@ public sealed class RunController
     {
         EnsureRun();
         if (State.Phase != RunPhase.CombatReward) return false;
+        if (!State.RewardSilverClaimed && State.PendingRewardSilver > 0)
+        {
+            State.Silver += State.PendingRewardSilver;
+            State.RewardSilverClaimed = true;
+        }
         State.PendingRewardCards.Clear();
+        State.RewardCardClaimed = true;
         State.Phase = RunPhase.MapNavigation;
+        return true;
+    }
+
+    public bool LeaveCombatReward() => SkipCardReward();
+
+    public bool UsePotion(int slotIndex, int? targetEnemyIndex = null)
+    {
+        EnsureRun();
+        if (slotIndex < 0 || slotIndex >= State.Potions.Count) return false;
+        string potionId = State.Potions[slotIndex];
+        if (!PotionCatalog.TryGet(potionId, out var potion) || potion is null) return false;
+
+        if (State.Phase == RunPhase.InCombat && ActiveCombat is not null)
+        {
+            var res = ActiveCombat.UsePotion(potionId, targetEnemyIndex);
+            if (!res.Accepted) return false;
+            State.Potions.RemoveAt(slotIndex);
+            if (ActiveCombat.GetSnapshot().Outcome != CombatOutcome.Ongoing)
+            {
+                SyncCombatOutcome();
+            }
+            return true;
+        }
+
+        if (potion.CombatOnly) return false;
+        if (potion.Id == PotionCatalog.IdJinChuang)
+        {
+            State.CurrentHp = Math.Min(State.MaxHp, State.CurrentHp + 15);
+            State.Potions.RemoveAt(slotIndex);
+            return true;
+        }
+
+        return false;
+    }
+
+    public bool DiscardPotion(int slotIndex)
+    {
+        EnsureRun();
+        if (slotIndex < 0 || slotIndex >= State.Potions.Count) return false;
+        State.Potions.RemoveAt(slotIndex);
         return true;
     }
 
@@ -446,7 +594,21 @@ public sealed class RunController
         int heal = Math.Max(1, State.MaxHp * State.InnHealPercent / 100);
         int before = State.CurrentHp;
         State.CurrentHp = Math.Min(State.MaxHp, State.CurrentHp + heal);
+        State.InnActionUsed = true;
         return State.CurrentHp - before;
+    }
+
+    /// <summary>StS2 campfire forge equivalent: upgrades one non-upgraded card in the player's deck (+).</summary>
+    public bool InnUpgradeCard(int deckIndex)
+    {
+        EnsureRun();
+        if (State.Phase != RunPhase.InInn) return false;
+        State.SyncDeckUpgradeFlags();
+        if (deckIndex < 0 || deckIndex >= State.Deck.Count) return false;
+        if (State.Deck[deckIndex].IsPollution || State.DeckUpgradedFlags[deckIndex]) return false;
+        State.DeckUpgradedFlags[deckIndex] = true;
+        State.InnActionUsed = true;
+        return true;
     }
 
     public RespecResult InnRespecKungFu(bool isSubSlot)
@@ -454,6 +616,7 @@ public sealed class RunController
         EnsureRun();
         if (State.Phase != RunPhase.InInn)
             throw new InvalidOperationException("Respec is only available at an Inn.");
+        State.KungFu.MaxRespecTraits = State.MaxRespecTraits;
         int insight = State.Insight;
         var res = State.KungFu.RespecKungFu(isSubSlot, ref insight);
         State.Insight = insight;
@@ -465,6 +628,8 @@ public sealed class RunController
         EnsureRun();
         if (State.Phase != RunPhase.InInn)
             throw new InvalidOperationException("Martial fusion is only available at an Inn.");
+        if (!State.InnMartialFusionUnlocked)
+            throw new InvalidOperationException("Martial fusion requires unlocking Dai Meridian Tier 3.");
         var commoner = _mergedCards.CardsById[commonerCardId];
         var eldritch = _mergedCards.CardsById[eldritchUltimateId];
         var res = MartialFusionService.Fuse(commoner, eldritch, customName);
@@ -489,7 +654,31 @@ public sealed class RunController
 
         State.Silver -= State.MarketCardPrice;
         State.Deck.Add(State.MarketCards[index]);
+        State.DeckUpgradedFlags.Add(false);
         State.MarketCards.RemoveAt(index);
+        return true;
+    }
+
+    public bool BuyMarketPotion()
+    {
+        EnsureRun();
+        if (State.Phase != RunPhase.InMarket || string.IsNullOrWhiteSpace(State.MarketPotionId)) return false;
+        if (State.Potions.Count >= State.MaxPotionSlots) return false;
+        if (!PotionCatalog.TryGet(State.MarketPotionId, out var potion) || potion is null) return false;
+        if (State.Silver < potion.Price) return false;
+
+        State.Silver -= potion.Price;
+        State.Potions.Add(potion.Id);
+        State.MarketPotionId = null;
+        return true;
+    }
+
+    public bool RefreshMarket()
+    {
+        EnsureRun();
+        if (State.Phase != RunPhase.InMarket || State.FreeMarketRefreshRemaining <= 0) return false;
+        State.FreeMarketRefreshRemaining--;
+        PopulateMarketStock();
         return true;
     }
 
@@ -497,11 +686,15 @@ public sealed class RunController
     {
         EnsureRun();
         if (State.Phase != RunPhase.InMarket) return false;
+        State.SyncDeckUpgradeFlags();
         if (State.Deck.Count <= 5 || deckIndex < 0 || deckIndex >= State.Deck.Count) return false;
         if (State.Silver < State.MarketRemoveCost) return false;
 
         State.Silver -= State.MarketRemoveCost;
         State.Deck.RemoveAt(deckIndex);
+        State.DeckUpgradedFlags.RemoveAt(deckIndex);
+        State.MarketRemovalCount++;
+        State.MarketRemoveCost += 25;
         return true;
     }
 
@@ -587,7 +780,14 @@ public sealed class RunController
             writer.Write(State.CurrentNodeId ?? string.Empty);
             writer.Write(State.Map.ComputeMapHash());
             writer.Write(State.Deck.Count);
-            foreach (var c in State.Deck) writer.Write(c.Id);
+            State.SyncDeckUpgradeFlags();
+            for (int i = 0; i < State.Deck.Count; i++)
+            {
+                writer.Write(State.Deck[i].Id);
+                writer.Write(State.DeckUpgradedFlags[i]);
+            }
+            writer.Write(State.Potions.Count);
+            foreach (var p in State.Potions) writer.Write(p);
             writer.Write(State.StoryFlags.Count);
             foreach (var f in State.StoryFlags.OrderBy(x => x, StringComparer.Ordinal)) writer.Write(f);
             writer.Write(State.VisitedNodeIds.Count);
@@ -598,9 +798,20 @@ public sealed class RunController
 
     private void StartCombatForNode(IReadOnlyList<EnemyDefinition> enemies, bool isEliteOrBoss)
     {
+        State.SyncDeckUpgradeFlags();
         _combatCounter++;
         ulong combatSeed = unchecked(State.MasterSeed + (ulong)_combatCounter * 0x9E3779B97F4A7C15UL);
         var engine = new CombatEngine();
+        var options = new CombatStartOptions(
+            FirstTurnExtraDraw: State.FirstTurnExtraDraw,
+            StartingGrudge: State.StartingGrudge,
+            UltimateStartReady: State.UltimateStartReady,
+            BreakthroughThresholdReductionPercent: State.BreakthroughThresholdReductionPercent,
+            OriginTokenId: State.OriginTokenId,
+            LedgerExtraPostureBreak: State.StoryFlags.Contains("LEDGER_EXTRA_POSTURE_BREAK"),
+            DeckUpgradedFlags: State.DeckUpgradedFlags.ToArray(),
+            EnableWhisperInsightPressure: true);
+
         var res = engine.StartCombat(
             combatSeed,
             State.Deck,
@@ -613,9 +824,10 @@ public sealed class RunController
             cardCatalog: _mergedCards,
             enemyCatalog: _act1Enemies,
             kungFuManager: State.KungFu,
-            ultimateSlot: State.Ultimate,
+            ultimateSlot: State.UltimateSlotUnlocked ? State.Ultimate : null,
             isEliteOrBossEncounter: isEliteOrBoss,
-            initialHp: State.CurrentHp);
+            initialHp: State.CurrentHp,
+            startOptions: options);
 
         if (!res.Accepted)
             throw new InvalidOperationException($"Failed to start node combat: {res.RejectionReason}");
@@ -624,9 +836,11 @@ public sealed class RunController
         State.Phase = RunPhase.InCombat;
     }
 
-    private IReadOnlyList<EnemyDefinition> PickNormalEnemies()
+    private IReadOnlyList<EnemyDefinition> PickNormalEnemies(int row)
     {
-        int roll = _rng!.MapRng.NextInt(5);
+        // Tiered Act 1 normal pool: rows 0..2 use introductory 3-enemy pool to prevent zero-meta walling.
+        int maxRoll = row <= 2 ? 3 : 5;
+        int roll = _rng!.MapRng.NextInt(maxRoll);
         return roll switch
         {
             0 => [_act1Enemies.EnemiesById["enemy_01_sword_boy"]],
@@ -671,20 +885,37 @@ public sealed class RunController
 
     private void EnterMarket()
     {
+        PopulateMarketStock();
+        State.Phase = RunPhase.InMarket;
+    }
+
+    private void PopulateMarketStock()
+    {
         State.MarketCards.Clear();
         var pool = GetArchetypeCardPool();
         for (int i = 0; i < 3 && pool.Length > 0; i++)
         {
             State.MarketCards.Add(pool[_rng!.MapRng.NextInt(pool.Length)]);
         }
-        State.Phase = RunPhase.InMarket;
+        State.MarketPotionId = PotionCatalog.AllPotions[_rng!.MapRng.NextInt(PotionCatalog.AllPotions.Count)].Id;
     }
 
     private void PopulateRewardCards(int count)
     {
         State.PendingRewardCards.Clear();
         var pool = GetArchetypeCardPool();
-        for (int i = 0; i < count && pool.Length > 0; i++)
+        if (pool.Length == 0) return;
+
+        // First combat reward guarantees at least 1 OPENER and 1 CHAINER so zero-meta runs experience 3-stage combos early.
+        if (State.VisitedNodeIds.Count <= 2 && count >= 3)
+        {
+            var openers = pool.Where(c => string.Equals(c.ComboRole, "OPENER", StringComparison.OrdinalIgnoreCase)).ToArray();
+            var chainers = pool.Where(c => string.Equals(c.ComboRole, "CHAINER", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (openers.Length > 0) State.PendingRewardCards.Add(openers[_rng!.MapRng.NextInt(openers.Length)]);
+            if (chainers.Length > 0) State.PendingRewardCards.Add(chainers[_rng!.MapRng.NextInt(chainers.Length)]);
+        }
+
+        while (State.PendingRewardCards.Count < count)
         {
             State.PendingRewardCards.Add(pool[_rng!.MapRng.NextInt(pool.Length)]);
         }

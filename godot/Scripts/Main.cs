@@ -16,12 +16,12 @@ public partial class Main : Node
             return;
         }
 
-        PackedScene? greyboxScene = GD.Load<PackedScene>("res://Scenes/CombatGreybox.tscn");
-        if (greyboxScene is not null)
+        PackedScene? flowScene = GD.Load<PackedScene>("res://Scenes/GameFlow.tscn");
+        if (flowScene is not null)
         {
             var uiLayer = new CanvasLayer { Name = "GreyboxUiLayer" };
             AddChild(uiLayer);
-            Control uiRoot = greyboxScene.Instantiate<Control>();
+            Control uiRoot = flowScene.Instantiate<Control>();
             uiLayer.AddChild(uiRoot);
         }
     }

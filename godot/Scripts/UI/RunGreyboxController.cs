@@ -9,27 +9,47 @@ using WenJianLu.Core.Map;
 using WenJianLu.Core.Run;
 
 /// <summary>
-/// Pure greybox Control UI for Sprint 4 Act 1 full run loop:
-/// Ink-scroll DAG map -> Combat/Reward -> Dual-state Encounter -> Inn -> Market -> Act 1 Boss Victory.
+/// StS2-style greybox Control UI for Act 1 full run loop:
+/// Connected DAG MapGraphControl -> Embedded manual CombatGreybox -> StS2 Loot Checklist ->
+/// Dual-state Encounter -> Inn (Rest, +Upgrade, Respec, Fusion) -> Market (Buy Card/Potion, Escalating Remove, Free Refresh).
 /// Strictly one-way presentation over <see cref="RunController"/>.
 /// </summary>
 public partial class RunGreyboxController : Control
 {
     private RunController? _run;
+    private bool _isExternallyAttached;
+    private Action? _onReturnToTemple;
+    private Action? _onNodeBoundaryReached;
 
     private PanelContainer? _rootBackdrop;
     private PanelContainer? _topBarPanel;
     private PanelContainer? _contentPanel;
+    private ScrollContainer? _contentScroll;
+    private VBoxContainer? _contentVBox;
+    private Control? _embeddedCombatHost;
+    private CombatGreyboxController? _embeddedCombatUi;
+
     private Label? _statusLabel;
+    private Button? _deckToggleButton;
+    private Button? _returnTempleButton;
     private Button? _restartQcButton;
     private Button? _restartSjButton;
-    private VBoxContainer? _contentVBox;
+    private bool _showDeckInspector;
+    private bool _showInnUpgradePicker;
+    private bool _showMarketRemovePicker;
 
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         BuildUiHierarchy();
-        InitializeRun("QINGCHENG", 202604UL);
+        if (!_isExternallyAttached && _run is null)
+        {
+            InitializeRun("QINGCHENG", 202604UL);
+        }
+        else
+        {
+            RefreshView();
+        }
     }
 
     public override void _ExitTree()
@@ -38,6 +58,31 @@ public partial class RunGreyboxController : Control
             _restartQcButton.Pressed -= OnRestartQcPressed;
         if (_restartSjButton is not null && GodotObject.IsInstanceValid(_restartSjButton))
             _restartSjButton.Pressed -= OnRestartSjPressed;
+        if (_deckToggleButton is not null && GodotObject.IsInstanceValid(_deckToggleButton))
+            _deckToggleButton.Pressed -= OnDeckTogglePressed;
+        if (_returnTempleButton is not null && GodotObject.IsInstanceValid(_returnTempleButton))
+            _returnTempleButton.Pressed -= OnReturnTemplePressed;
+    }
+
+    /// <summary>Attaches an externally managed <see cref="RunController"/> from <see cref="GameFlowController"/>.</summary>
+    public void AttachRunController(
+        RunController run,
+        Action? onReturnToTemple = null,
+        Action? onNodeBoundaryReached = null)
+    {
+        _run = run ?? throw new ArgumentNullException(nameof(run));
+        _isExternallyAttached = true;
+        _onReturnToTemple = onReturnToTemple;
+        _onNodeBoundaryReached = onNodeBoundaryReached;
+        _showDeckInspector = false;
+        _showInnUpgradePicker = false;
+        _showMarketRemovePicker = false;
+
+        if (_topBarPanel is not null)
+        {
+            UpdateTopBarModeButtons();
+            RefreshView();
+        }
     }
 
     /// <summary>
@@ -75,7 +120,6 @@ public partial class RunGreyboxController : Control
             bool visitedEncounter = false;
             bool visitedInn = false;
 
-            // Step through up to 12 nodes so we hit Combat, Reward, Encounter, and Inn cleanly
             int steps = 0;
             while (_run.State.Phase is not (RunPhase.Victory or RunPhase.Defeat) && steps++ < 48)
             {
@@ -92,6 +136,8 @@ public partial class RunGreyboxController : Control
                         _run.RunAutomatedBotCombat();
                         break;
                     case RunPhase.CombatReward:
+                        _run.ClaimRewardSilver();
+                        _run.ClaimRewardPotion();
                         if (_run.State.PendingRewardCards.Count > 0) _run.ChooseCardReward(0);
                         else _run.SkipCardReward();
                         break;
@@ -135,10 +181,11 @@ public partial class RunGreyboxController : Control
 
     private void InitializeRun(string archetype, ulong seed)
     {
+        CardCatalog starter = JsonDataLoader.LoadCardsFromJson(ReadRequiredJson("res://Data/cards_starter.json"));
         CardCatalog s2 = JsonDataLoader.LoadCardsFromJson(ReadRequiredJson("res://Data/cards_sprint2.json"));
         CardCatalog qc = JsonDataLoader.LoadCardsFromJson(ReadRequiredJson("res://Data/cards_qingcheng.json"));
         CardCatalog sj = JsonDataLoader.LoadCardsFromJson(ReadRequiredJson("res://Data/cards_commoner.json"));
-        CardCatalog merged = JsonDataLoader.MergeCardCatalogs(s2, qc, sj);
+        CardCatalog merged = JsonDataLoader.MergeCardCatalogs(starter, s2, qc, sj);
         EnemyCatalog enemies = JsonDataLoader.LoadEnemiesFromJson(ReadRequiredJson("res://Data/enemies_act1.json"));
         KungFuCatalog kungFus = KungFuDataLoader.LoadFromJson(ReadRequiredJson("res://Data/kungfu.json"));
         EncounterCatalog encounters = EncounterDataLoader.LoadFromJson(ReadRequiredJson("res://Data/encounters_act1.json"));
@@ -156,20 +203,20 @@ public partial class RunGreyboxController : Control
 
         var margin = new MarginContainer { Name = "RunMargin" };
         margin.AddThemeConstantOverride("margin_left", 14);
-        margin.AddThemeConstantOverride("margin_top", 12);
+        margin.AddThemeConstantOverride("margin_top", 10);
         margin.AddThemeConstantOverride("margin_right", 14);
-        margin.AddThemeConstantOverride("margin_bottom", 12);
+        margin.AddThemeConstantOverride("margin_bottom", 10);
         _rootBackdrop.AddChild(margin);
 
         var mainVBox = new VBoxContainer { Name = "RunMainVBox" };
-        mainVBox.AddThemeConstantOverride("separation", 10);
+        mainVBox.AddThemeConstantOverride("separation", 8);
         margin.AddChild(mainVBox);
 
-        _topBarPanel = new PanelContainer { Name = "TopBarPanel", CustomMinimumSize = new Vector2(0, 52) };
+        _topBarPanel = new PanelContainer { Name = "TopBarPanel", CustomMinimumSize = new Vector2(0, 48) };
         mainVBox.AddChild(_topBarPanel);
 
         var topHBox = new HBoxContainer();
-        topHBox.AddThemeConstantOverride("separation", 10);
+        topHBox.AddThemeConstantOverride("separation", 8);
         _topBarPanel.AddChild(topHBox);
 
         _statusLabel = new Label
@@ -179,14 +226,22 @@ public partial class RunGreyboxController : Control
             ClipText = true,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis
         };
-        _statusLabel.AddThemeFontSizeOverride("font_size", 14);
+        _statusLabel.AddThemeFontSizeOverride("font_size", 13);
         topHBox.AddChild(_statusLabel);
 
-        _restartQcButton = new Button { Text = "重开·青城剑脉", CustomMinimumSize = new Vector2(110, 28) };
+        _deckToggleButton = new Button { Text = "牌库/内功", CustomMinimumSize = new Vector2(88, 28) };
+        _deckToggleButton.Pressed += OnDeckTogglePressed;
+        topHBox.AddChild(_deckToggleButton);
+
+        _returnTempleButton = new Button { Text = "返回破庙", CustomMinimumSize = new Vector2(84, 28), Visible = false };
+        _returnTempleButton.Pressed += OnReturnTemplePressed;
+        topHBox.AddChild(_returnTempleButton);
+
+        _restartQcButton = new Button { Text = "重开·青城", CustomMinimumSize = new Vector2(88, 28) };
         _restartQcButton.Pressed += OnRestartQcPressed;
         topHBox.AddChild(_restartQcButton);
 
-        _restartSjButton = new Button { Text = "重开·凡人市井", CustomMinimumSize = new Vector2(110, 28) };
+        _restartSjButton = new Button { Text = "重开·市井", CustomMinimumSize = new Vector2(88, 28) };
         _restartSjButton.Pressed += OnRestartSjPressed;
         topHBox.AddChild(_restartSjButton);
 
@@ -198,14 +253,14 @@ public partial class RunGreyboxController : Control
         };
         mainVBox.AddChild(_contentPanel);
 
-        var scroll = new ScrollContainer
+        _contentScroll = new ScrollContainer
         {
             Name = "ContentScroll",
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        _contentPanel.AddChild(scroll);
+        _contentPanel.AddChild(_contentScroll);
 
         _contentVBox = new VBoxContainer
         {
@@ -213,12 +268,32 @@ public partial class RunGreyboxController : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
         _contentVBox.AddThemeConstantOverride("separation", 8);
-        scroll.AddChild(_contentVBox);
+        _contentScroll.AddChild(_contentVBox);
+
+        _embeddedCombatHost = new Control
+        {
+            Name = "EmbeddedCombatHost",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Visible = false
+        };
+        _contentPanel.AddChild(_embeddedCombatHost);
+
+        UpdateTopBarModeButtons();
+    }
+
+    private void UpdateTopBarModeButtons()
+    {
+        if (_returnTempleButton is not null) _returnTempleButton.Visible = _isExternallyAttached;
+        if (_restartQcButton is not null) _restartQcButton.Visible = !_isExternallyAttached;
+        if (_restartSjButton is not null) _restartSjButton.Visible = !_isExternallyAttached;
     }
 
     private void RefreshView()
     {
-        if (_run is null || !_run.HasActiveRun) return;
+        if (_run is null || !_run.HasActiveRun || _contentVBox is null || _contentScroll is null || _embeddedCombatHost is null)
+            return;
+
         RunState s = _run.State;
         bool corrupted = s.Insight >= s.InsightThreshold;
 
@@ -228,21 +303,42 @@ public partial class RunGreyboxController : Control
 
         Color primary = GreyboxThemeFactory.GetPrimaryTextColor(corrupted);
         string flags = s.StoryFlags.Count > 0 ? $" | 线索:{string.Join(",", s.StoryFlags)}" : string.Empty;
-        _statusLabel!.Text = $"第一幕 [{s.Archetype}] | 气血 {s.CurrentHp}/{s.MaxHp} | 银两 {s.Silver} | 窥真 {s.Insight}/{s.InsightThreshold} | 牌库 {s.Deck.Count} | 阶段 {s.Phase}{flags}";
+        _statusLabel!.Text =
+            $"第一幕 [{s.Archetype}] | 气血 {s.CurrentHp}/{s.MaxHp} | 银两 {s.Silver} | 窥真 {s.Insight}/{s.InsightThreshold} | 丹药 {s.Potions.Count}/{s.MaxPotionSlots} | 牌库 {s.Deck.Count} | {s.Phase}{flags}";
         _statusLabel.AddThemeColorOverride("font_color", primary);
 
-        foreach (Node child in _contentVBox!.GetChildren())
+        bool inCombat = s.Phase == RunPhase.InCombat && _run.ActiveCombat is not null && !_showDeckInspector;
+        _contentScroll.Visible = !inCombat;
+        _embeddedCombatHost.Visible = inCombat;
+
+        if (inCombat)
         {
+            MountEmbeddedCombat();
+            return;
+        }
+
+        if (_embeddedCombatUi is not null && GodotObject.IsInstanceValid(_embeddedCombatUi))
+        {
+            _embeddedCombatUi.Visible = false;
+        }
+
+        foreach (Node child in _contentVBox.GetChildren())
+        {
+            _contentVBox.RemoveChild(child);
             child.QueueFree();
+        }
+
+        if (_showDeckInspector)
+        {
+            BuildDeckAndKungFuInspector(s, primary);
+            return;
         }
 
         switch (s.Phase)
         {
             case RunPhase.MapNavigation:
-                BuildMapView(s, primary);
-                break;
-            case RunPhase.InCombat:
-                BuildCombatView(primary);
+                _onNodeBoundaryReached?.Invoke();
+                BuildMapView(s);
                 break;
             case RunPhase.CombatReward:
                 BuildRewardView(s, primary);
@@ -263,82 +359,110 @@ public partial class RunGreyboxController : Control
         }
     }
 
-    private void BuildMapView(RunState s, Color primary)
+    private void MountEmbeddedCombat()
     {
-        var selectable = new HashSet<string>(_run!.GetSelectableNodeIds(), StringComparer.Ordinal);
-        var visited = new HashSet<string>(s.VisitedNodeIds, StringComparer.Ordinal);
+        if (_run?.ActiveCombat is null || _embeddedCombatHost is null) return;
 
-        for (int r = s.Map.RowCount - 1; r >= 0; r--)
+        if (_embeddedCombatUi is null || !GodotObject.IsInstanceValid(_embeddedCombatUi))
         {
-            var rowBox = new HBoxContainer();
-            rowBox.AddThemeConstantOverride("separation", 8);
-            _contentVBox!.AddChild(rowBox);
-
-            var rowLabel = new Label { Text = $"第{r + 1,2}层", CustomMinimumSize = new Vector2(56, 0) };
-            rowLabel.AddThemeColorOverride("font_color", primary);
-            rowBox.AddChild(rowLabel);
-
-            foreach (MapNode node in s.Map.GetRow(r))
-            {
-                bool canSelect = selectable.Contains(node.NodeId);
-                bool wasVisited = visited.Contains(node.NodeId);
-                string prefix = wasVisited ? "✓ " : canSelect ? "▶ " : "";
-                var btn = new Button
-                {
-                    Text = $"{prefix}{ActMap.GetNodeDisplayTitle(node, s.Insight, s.InsightThreshold)}",
-                    Disabled = !canSelect,
-                    SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                    CustomMinimumSize = new Vector2(0, 30)
-                };
-                string capturedId = node.NodeId;
-                btn.Pressed += () =>
-                {
-                    _run.SelectMapNode(capturedId);
-                    RefreshView();
-                };
-                rowBox.AddChild(btn);
-            }
+            _embeddedCombatUi = new CombatGreyboxController { Name = "EmbeddedCombatGreybox" };
+            _embeddedCombatHost.AddChild(_embeddedCombatUi);
         }
+
+        _embeddedCombatUi.Visible = true;
+        _embeddedCombatUi.AttachToRunCombat(
+            _run.ActiveCombat,
+            getPotions: () => _run.State.Potions,
+            onUsePotion: (slotIdx, targetIdx) => _run.UsePotion(slotIdx, targetIdx),
+            onCombatEnded: () =>
+            {
+                _run.SyncCombatOutcome();
+                RefreshView();
+            },
+            onBotAutoResolve: () =>
+            {
+                _run.RunAutomatedBotCombat();
+                RefreshView();
+            });
     }
 
-    private void BuildCombatView(Color primary)
+    private void BuildMapView(RunState s)
     {
-        CombatSnapshot snap = _run!.ActiveCombat!.GetSnapshot();
-        var header = new Label
-        {
-            Text = $"战斗中 · 第 {snap.TurnNumber} 回合 | 气血 {snap.Player.Hp}/{snap.Player.MaxHp} | 真气 {snap.Player.CurrentQi}/{snap.Player.BaseQiPerTurn} | 手牌 {snap.Hand.Count}",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
-        };
-        header.AddThemeColorOverride("font_color", primary);
-        _contentVBox!.AddChild(header);
-
-        foreach (EnemySnapshot e in snap.Enemies)
-        {
-            var eLbl = new Label { Text = $"敌方：{e.EffectiveName} | 气血 {e.Hp}/{e.MaxHp} | 定力 {e.Posture}/{e.MaxPosture} | 意图 {e.CurrentIntent.Name}" };
-            eLbl.AddThemeColorOverride("font_color", primary);
-            _contentVBox.AddChild(eLbl);
-        }
-
-        var autoBtn = new Button { Text = "自动结算本场战斗 (Bot)", CustomMinimumSize = new Vector2(220, 36) };
-        autoBtn.Pressed += () =>
-        {
-            _run.RunAutomatedBotCombat();
-            RefreshView();
-        };
-        _contentVBox.AddChild(autoBtn);
+        var graph = new MapGraphControl { Name = "Act1MapGraph" };
+        _contentVBox!.AddChild(graph);
+        graph.BindMap(
+            s.Map,
+            _run!.GetSelectableNodeIds(),
+            s.VisitedNodeIds,
+            s.CurrentNodeId,
+            s.Insight,
+            s.InsightThreshold,
+            nodeId =>
+            {
+                _showInnUpgradePicker = false;
+                _showMarketRemovePicker = false;
+                _run.SelectMapNode(nodeId);
+                RefreshView();
+            });
     }
 
     private void BuildRewardView(RunState s, Color primary)
     {
-        var hdr = new Label { Text = $"战斗胜利！当前银两 {s.Silver}，请选择 1 张奖励卡牌加入牌库：" };
+        var hdr = new Label { Text = "战斗胜利！战利品清单（StS2 逐项领取）：" };
+        hdr.AddThemeFontSizeOverride("font_size", 16);
         hdr.AddThemeColorOverride("font_color", primary);
         _contentVBox!.AddChild(hdr);
+
+        if (s.PendingRewardSilver > 0)
+        {
+            var silverBtn = new Button
+            {
+                Text = s.RewardSilverClaimed ? $"✓ 已领取银两 +{s.PendingRewardSilver} 两" : $"领取银两：+{s.PendingRewardSilver} 两",
+                Disabled = s.RewardSilverClaimed,
+                CustomMinimumSize = new Vector2(0, 34)
+            };
+            silverBtn.Pressed += () =>
+            {
+                _run!.ClaimRewardSilver();
+                RefreshView();
+            };
+            _contentVBox.AddChild(silverBtn);
+        }
+
+        if (!string.IsNullOrWhiteSpace(s.PendingRewardPotionId) && PotionCatalog.TryGet(s.PendingRewardPotionId, out PotionDefinition? pot) && pot is not null)
+        {
+            bool full = s.Potions.Count >= s.MaxPotionSlots;
+            var potBtn = new Button
+            {
+                Text = s.RewardPotionClaimed
+                    ? $"✓ 已收起丹药：{pot.Name}"
+                    : full
+                        ? $"丹药槽已满 ({s.Potions.Count}/{s.MaxPotionSlots})：{pot.Name}"
+                        : $"拾取丹药：{pot.Name} — {pot.Description}",
+                Disabled = s.RewardPotionClaimed || full,
+                CustomMinimumSize = new Vector2(0, 34)
+            };
+            potBtn.Pressed += () =>
+            {
+                _run!.ClaimRewardPotion();
+                RefreshView();
+            };
+            _contentVBox.AddChild(potBtn);
+        }
+
+        var cardHdr = new Label { Text = "选择 1 张招式牌加入牌库（或直接跳过继续上山）：" };
+        cardHdr.AddThemeColorOverride("font_color", primary);
+        _contentVBox.AddChild(cardHdr);
 
         for (int i = 0; i < s.PendingRewardCards.Count; i++)
         {
             int idx = i;
             CardDefinition card = s.PendingRewardCards[i];
-            var btn = new Button { Text = $"加入：{card.NormalState.Name} ({card.NormalState.Cost}气 · {card.ComboRole})", CustomMinimumSize = new Vector2(0, 34) };
+            var btn = new Button
+            {
+                Text = $"加入：{card.NormalState.Name} ({card.NormalState.Cost}气 · {card.ComboRole} · {card.Rarity}) — {card.NormalState.FlavorText}",
+                CustomMinimumSize = new Vector2(0, 34)
+            };
             btn.Pressed += () =>
             {
                 _run!.ChooseCardReward(idx);
@@ -347,10 +471,10 @@ public partial class RunGreyboxController : Control
             _contentVBox.AddChild(btn);
         }
 
-        var skipBtn = new Button { Text = "跳过选牌", CustomMinimumSize = new Vector2(140, 32) };
+        var skipBtn = new Button { Text = "跳过选牌并继续前进", CustomMinimumSize = new Vector2(180, 34) };
         skipBtn.Pressed += () =>
         {
-            _run!.SkipCardReward();
+            _run!.LeaveCombatReward();
             RefreshView();
         };
         _contentVBox.AddChild(skipBtn);
@@ -393,18 +517,88 @@ public partial class RunGreyboxController : Control
 
     private void BuildInnView(RunState s, Color primary)
     {
-        var title = new Label { Text = $"山道客栈 · 当前气血 {s.CurrentHp}/{s.MaxHp} | 窥真 {s.Insight}" };
+        var title = new Label { Text = $"山道客栈 · 气血 {s.CurrentHp}/{s.MaxHp} | 窥真 {s.Insight} | 休整/淬炼{(s.InnActionUsed ? "（已执行）" : "（可执行）")}" };
+        title.AddThemeFontSizeOverride("font_size", 16);
         title.AddThemeColorOverride("font_color", primary);
         _contentVBox!.AddChild(title);
 
-        var restBtn = new Button { Text = "歇脚休整（回复 30% 最大气血）", CustomMinimumSize = new Vector2(260, 36) };
+        var restBtn = new Button
+        {
+            Text = $"歇脚休整（回复 {s.InnHealPercent}% 最大气血）",
+            Disabled = s.InnActionUsed,
+            CustomMinimumSize = new Vector2(280, 34)
+        };
         restBtn.Pressed += () =>
         {
             _run!.InnRest();
-            _run.LeaveInn();
             RefreshView();
         };
         _contentVBox.AddChild(restBtn);
+
+        var upgradeToggle = new Button
+        {
+            Text = _showInnUpgradePicker ? "收起淬炼升级列表" : "淬炼武学（升级 1 张牌为 + 强化版）",
+            Disabled = s.InnActionUsed,
+            CustomMinimumSize = new Vector2(280, 34)
+        };
+        upgradeToggle.Pressed += () =>
+        {
+            _showInnUpgradePicker = !_showInnUpgradePicker;
+            RefreshView();
+        };
+        _contentVBox.AddChild(upgradeToggle);
+
+        if (_showInnUpgradePicker && !s.InnActionUsed)
+        {
+            for (int i = 0; i < s.Deck.Count; i++)
+            {
+                int idx = i;
+                CardDefinition c = s.Deck[i];
+                if (c.IsPollution || s.IsDeckCardUpgraded(i)) continue;
+                var uBtn = new Button
+                {
+                    Text = $"淬炼升级：{c.NormalState.Name} → {c.NormalState.Name}+ ({c.NormalState.Cost}气 · {c.ComboRole})",
+                    CustomMinimumSize = new Vector2(0, 30)
+                };
+                uBtn.Pressed += () =>
+                {
+                    _run!.InnUpgradeCard(idx);
+                    _showInnUpgradePicker = false;
+                    RefreshView();
+                };
+                _contentVBox.AddChild(uBtn);
+            }
+        }
+
+        if (s.KungFu.MainSlot is not null)
+        {
+            var respecMain = new Button
+            {
+                Text = $"散功重修·主修（卸下 {s.KungFu.MainSlot.Definition.Normal.Name}，窥真-15，2重继承底蕴）",
+                CustomMinimumSize = new Vector2(0, 32)
+            };
+            respecMain.Pressed += () =>
+            {
+                _run!.InnRespecKungFu(isSubSlot: false);
+                RefreshView();
+            };
+            _contentVBox.AddChild(respecMain);
+        }
+
+        if (s.KungFu.SubSlot is not null)
+        {
+            var respecSub = new Button
+            {
+                Text = $"散功重修·辅修（卸下 {s.KungFu.SubSlot.Definition.Normal.Name}，窥真-15）",
+                CustomMinimumSize = new Vector2(0, 32)
+            };
+            respecSub.Pressed += () =>
+            {
+                _run!.InnRespecKungFu(isSubSlot: true);
+                RefreshView();
+            };
+            _contentVBox.AddChild(respecSub);
+        }
 
         var leaveBtn = new Button { Text = "离开客栈继续上山", CustomMinimumSize = new Vector2(200, 34) };
         leaveBtn.Pressed += () =>
@@ -417,7 +611,8 @@ public partial class RunGreyboxController : Control
 
     private void BuildMarketView(RunState s, Color primary)
     {
-        var title = new Label { Text = $"鬼市 · 当前银两 {s.Silver}（每张 {s.MarketCardPrice} 两）" };
+        var title = new Label { Text = $"鬼市 · 银两 {s.Silver} 两 | 买牌 {s.MarketCardPrice} 两 | 删牌 {s.MarketRemoveCost} 两（每次递增+25）" };
+        title.AddThemeFontSizeOverride("font_size", 15);
         title.AddThemeColorOverride("font_color", primary);
         _contentVBox!.AddChild(title);
 
@@ -427,7 +622,7 @@ public partial class RunGreyboxController : Control
             CardDefinition card = s.MarketCards[i];
             var btn = new Button
             {
-                Text = $"购买：{card.NormalState.Name} ({s.MarketCardPrice}两)",
+                Text = $"购买招式：{card.NormalState.Name} ({card.NormalState.Cost}气 · {card.ComboRole}) — {s.MarketCardPrice}两",
                 Disabled = s.Silver < s.MarketCardPrice,
                 CustomMinimumSize = new Vector2(0, 34)
             };
@@ -439,6 +634,73 @@ public partial class RunGreyboxController : Control
             _contentVBox.AddChild(btn);
         }
 
+        if (!string.IsNullOrWhiteSpace(s.MarketPotionId) && PotionCatalog.TryGet(s.MarketPotionId, out PotionDefinition? pot) && pot is not null)
+        {
+            bool canBuyPot = s.Silver >= pot.Price && s.Potions.Count < s.MaxPotionSlots;
+            var potBtn = new Button
+            {
+                Text = $"购买丹药：{pot.Name} ({pot.Price}两) — {pot.Description}",
+                Disabled = !canBuyPot,
+                CustomMinimumSize = new Vector2(0, 34)
+            };
+            potBtn.Pressed += () =>
+            {
+                _run!.BuyMarketPotion();
+                RefreshView();
+            };
+            _contentVBox.AddChild(potBtn);
+        }
+
+        if (s.FreeMarketRefreshRemaining > 0)
+        {
+            var refreshBtn = new Button
+            {
+                Text = $"免费刷新货架（带脉2重剩余 {s.FreeMarketRefreshRemaining} 次）",
+                CustomMinimumSize = new Vector2(260, 32)
+            };
+            refreshBtn.Pressed += () =>
+            {
+                _run!.RefreshMarket();
+                RefreshView();
+            };
+            _contentVBox.AddChild(refreshBtn);
+        }
+
+        var removeToggle = new Button
+        {
+            Text = _showMarketRemovePicker ? "收起删牌列表" : $"精简牌库·删去 1 张牌（{s.MarketRemoveCost}两）",
+            Disabled = s.Silver < s.MarketRemoveCost || s.Deck.Count <= 5,
+            CustomMinimumSize = new Vector2(260, 32)
+        };
+        removeToggle.Pressed += () =>
+        {
+            _showMarketRemovePicker = !_showMarketRemovePicker;
+            RefreshView();
+        };
+        _contentVBox.AddChild(removeToggle);
+
+        if (_showMarketRemovePicker && s.Silver >= s.MarketRemoveCost && s.Deck.Count > 5)
+        {
+            for (int i = 0; i < s.Deck.Count; i++)
+            {
+                int idx = i;
+                CardDefinition c = s.Deck[i];
+                string plus = s.IsDeckCardUpgraded(i) ? "+" : "";
+                var rmBtn = new Button
+                {
+                    Text = $"删除：{c.NormalState.Name}{plus} ({c.NormalState.Cost}气 · {c.ComboRole})",
+                    CustomMinimumSize = new Vector2(0, 28)
+                };
+                rmBtn.Pressed += () =>
+                {
+                    _run!.RemoveMarketCard(idx);
+                    _showMarketRemovePicker = false;
+                    RefreshView();
+                };
+                _contentVBox.AddChild(rmBtn);
+            }
+        }
+
         var leaveBtn = new Button { Text = "离开鬼市", CustomMinimumSize = new Vector2(160, 34) };
         leaveBtn.Pressed += () =>
         {
@@ -448,20 +710,86 @@ public partial class RunGreyboxController : Control
         _contentVBox.AddChild(leaveBtn);
     }
 
+    private void BuildDeckAndKungFuInspector(RunState s, Color primary)
+    {
+        var hdr = new Label { Text = $"当前完整牌库（共 {s.Deck.Count} 张）与丹田内功 / 丹药" };
+        hdr.AddThemeFontSizeOverride("font_size", 16);
+        hdr.AddThemeColorOverride("font_color", primary);
+        _contentVBox!.AddChild(hdr);
+
+        string mainKf = s.KungFu.MainSlot is { } mk ? $"{mk.Definition.Normal.Name} {mk.Level}重" : "无";
+        string subKf = s.KungFu.SubSlot is { } sk ? $"{sk.Definition.Normal.Name} {sk.Level}重" : "无";
+        string ult = s.Ultimate.SlottedUltimate is { } u ? u.NormalState.Name : "无";
+        var kfLbl = new Label { Text = $"主修：{mainKf} | 辅修：{subKf} | 绝学：{ult} | 信物：{s.OriginTokenId ?? "无"}" };
+        kfLbl.AddThemeColorOverride("font_color", primary);
+        _contentVBox.AddChild(kfLbl);
+
+        if (s.Potions.Count > 0)
+        {
+            var potRow = new HBoxContainer();
+            potRow.AddThemeConstantOverride("separation", 6);
+            _contentVBox.AddChild(potRow);
+            for (int i = 0; i < s.Potions.Count; i++)
+            {
+                int slotIdx = i;
+                if (!PotionCatalog.TryGet(s.Potions[i], out PotionDefinition? def) || def is null) continue;
+                var pBtn = new Button
+                {
+                    Text = def.CombatOnly ? $"丹:{def.Name}(战中用)" : $"使用 {def.Name}",
+                    Disabled = def.CombatOnly,
+                    TooltipText = def.Description
+                };
+                pBtn.Pressed += () =>
+                {
+                    _run!.UsePotion(slotIdx);
+                    RefreshView();
+                };
+                potRow.AddChild(pBtn);
+            }
+        }
+
+        for (int i = 0; i < s.Deck.Count; i++)
+        {
+            CardDefinition c = s.Deck[i];
+            string plus = s.IsDeckCardUpgraded(i) ? "+" : "";
+            var lbl = new Label { Text = $"{i + 1,2}. [{c.NormalState.Cost}气] {c.NormalState.Name}{plus} ({c.ComboRole} · {c.Rarity}) — {c.NormalState.FlavorText}" };
+            lbl.AddThemeColorOverride("font_color", primary);
+            _contentVBox.AddChild(lbl);
+        }
+
+        var closeBtn = new Button { Text = "返回地图/当前界面", CustomMinimumSize = new Vector2(180, 34) };
+        closeBtn.Pressed += OnDeckTogglePressed;
+        _contentVBox.AddChild(closeBtn);
+    }
+
     private void BuildEndView(RunState s, Color primary)
     {
         var summary = new Label
         {
             Text = s.Phase == RunPhase.Victory
-                ? $"第一幕讨薪大捷！击败关底 Boss ({s.Map.BossId}) | 剩余气血 {s.CurrentHp}/{s.MaxHp} | 银两 {s.Silver}"
-                : $"败退山脚破庙…… 已推进 {s.VisitedNodeIds.Count} 个节点。",
+                ? $"第一幕讨薪大捷！击败关底 Boss ({s.Map.BossId}) | 剩余气血 {s.CurrentHp}/{s.MaxHp} | 银两 {s.Silver} | 窥真 {s.Insight}"
+                : $"败退山脚破庙…… 已推进 {s.VisitedNodeIds.Count} 个节点 | 窥真 {s.Insight}",
             AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
         summary.AddThemeFontSizeOverride("font_size", 16);
         summary.AddThemeColorOverride("font_color", primary);
         _contentVBox!.AddChild(summary);
+
+        if (_onReturnToTemple is not null)
+        {
+            var settleBtn = new Button { Text = "返回破庙结算感悟与残卷", CustomMinimumSize = new Vector2(240, 38) };
+            settleBtn.Pressed += OnReturnTemplePressed;
+            _contentVBox.AddChild(settleBtn);
+        }
     }
 
+    private void OnDeckTogglePressed()
+    {
+        _showDeckInspector = !_showDeckInspector;
+        RefreshView();
+    }
+
+    private void OnReturnTemplePressed() => _onReturnToTemple?.Invoke();
     private void OnRestartQcPressed() => InitializeRun("QINGCHENG", 202604UL);
     private void OnRestartSjPressed() => InitializeRun("COMMONER", 202604UL);
 

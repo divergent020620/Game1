@@ -112,6 +112,22 @@ public sealed class KungFuManager
 
     public IReadOnlyList<string> PermanentTraitIds => _permanentTraits.Select(t => t.TraitId).ToArray();
 
+    /// <summary>Meridian 02_chong T2 breakthrough threshold reduction percentage (0..80).</summary>
+    public int BreakthroughThresholdReductionPercent { get; set; }
+
+    /// <summary>Meridian 02_chong T3 permanent respec trait cap (defaults to unrestricted for standalone tests).</summary>
+    public int MaxRespecTraits { get; set; } = int.MaxValue;
+
+    public int GetEffectiveBreakthroughTarget(KungFuRuntimeState slot)
+    {
+        ArgumentNullException.ThrowIfNull(slot);
+        int raw = slot.BreakthroughTarget;
+        if (raw <= 0) return 0;
+        int reduction = Math.Clamp(BreakthroughThresholdReductionPercent, 0, 80);
+        if (reduction == 0) return raw;
+        return Math.Max(1, (int)Math.Ceiling(raw * (100 - reduction) / 100.0));
+    }
+
     // ---- 装备与槽位操作 ----
 
     public void EquipMain(KungFuDefinition def, int initialLevel = 1, int initialProgress = 0)
@@ -435,7 +451,8 @@ public sealed class KungFuManager
         currentInsight = Math.Max(0, currentInsight - reduction);
 
         RespecTraitDefinition? inherited = null;
-        if (slot.Level >= slot.Definition.RespecInheritance.MinLevelRequired)
+        if (slot.Level >= slot.Definition.RespecInheritance.MinLevelRequired
+            && (_permanentTraits.Count < MaxRespecTraits || HasTrait(slot.Definition.RespecInheritance.TraitId)))
         {
             inherited = slot.Definition.RespecInheritance;
             AddPermanentTrait(inherited);
@@ -461,13 +478,13 @@ public sealed class KungFuManager
             GetEffectiveName(slot, insight),
             slot.Level,
             slot.BreakthroughProgress,
-            slot.BreakthroughTarget,
+            GetEffectiveBreakthroughTarget(slot),
             slot.IsSubSlot,
             IsAltStateActive(slot, insight),
             GetScalePercent(slot));
     }
 
-    private static void ConsiderSlot(
+    private void ConsiderSlot(
         KungFuRuntimeState? slot,
         string eventName,
         int increment,
@@ -484,7 +501,7 @@ public sealed class KungFuManager
         }
 
         slot.BreakthroughProgress += increment;
-        if (slot.BreakthroughProgress >= slot.BreakthroughTarget)
+        if (slot.BreakthroughProgress >= GetEffectiveBreakthroughTarget(slot))
         {
             ready.Add(slot);
         }

@@ -6,6 +6,7 @@ using WenJianLu.Core.Data;
 using WenJianLu.Core.Deck;
 using WenJianLu.Core.Engine;
 using WenJianLu.Core.Events;
+using WenJianLu.Core.Run;
 
 /// <summary>
 /// Interactive Sprint 2 greybox combat UI controller built with responsive Godot Control containers.
@@ -52,6 +53,27 @@ public partial class CombatGreyboxController : Control
     private readonly List<EnemyViewControl> _enemyViews = new();
     private int _selectedEnemyIndex;
 
+    // StS2 feel: Bezier targeting arrow, drag state, fast mode, pile viewer, and embedded run callbacks
+    private TargetingArrowOverlay? _targetingArrow;
+    private int? _draggingCardId;
+    private Vector2 _dragOriginGlobal;
+    private bool _fastMode;
+    private Button? _drawPileButton;
+    private Button? _discardPileButton;
+    private Button? _exhaustPileButton;
+    private Button? _fastModeButton;
+    private Button? _embeddedBotButton;
+    private HBoxContainer? _potionBarContainer;
+    private PanelContainer? _pileModalPanel;
+    private Label? _pileModalTitle;
+    private VBoxContainer? _pileModalList;
+    private bool _isEmbeddedRunMode;
+    private Func<IReadOnlyList<string>>? _getRunPotions;
+    private Func<int, int?, bool>? _onUseRunPotion;
+    private Action? _onEmbeddedCombatEnded;
+    private Action? _onEmbeddedBotAuto;
+    private bool _embeddedEndNotified;
+
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -65,10 +87,108 @@ public partial class CombatGreyboxController : Control
 
         _bridge.CombatEventConsumed += OnBridgeEventConsumed;
 
-        if (!_bridge.HasActiveCombat)
+        if (!_isEmbeddedRunMode && !_bridge.HasActiveCombat)
         {
             _bridge.StartSprint2InteractiveCombat(202602, initialInsight: 0);
             RefreshView();
+        }
+    }
+
+    /// <summary>
+    /// Embedded mode used by <see cref="RunGreyboxController"/> during <see cref="RunPhase.InCombat"/>
+    /// so players manually play cards with full StS2 feel inside an Act 1 run.
+    /// </summary>
+    public void AttachToRunCombat(
+        CombatEngine engine,
+        Func<IReadOnlyList<string>> getPotions,
+        Func<int, int?, bool> onUsePotion,
+        Action onCombatEnded,
+        Action onBotAutoResolve)
+    {
+        _isEmbeddedRunMode = true;
+        _getRunPotions = getPotions;
+        _onUseRunPotion = onUsePotion;
+        _onEmbeddedCombatEnded = onCombatEnded;
+        _onEmbeddedBotAuto = onBotAutoResolve;
+        _embeddedEndNotified = false;
+        _selectedEnemyIndex = 0;
+
+        if (_bridge is null)
+        {
+            _bridge = GetNodeOrNull<CombatEventBridge>("CombatEventBridge") ?? new CombatEventBridge { Name = "CombatEventBridge" };
+            if (_bridge.GetParent() is null) AddChild(_bridge);
+        }
+
+        _bridge.AttachExistingEngine(engine);
+        ApplyEmbeddedModeVisibility();
+        RefreshView();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_draggingCardId.HasValue && _targetingArrow is not null)
+        {
+            Vector2 mouse = GetGlobalMousePosition();
+            int? hoveredEnemy = FindEnemyIndexUnderPoint(mouse);
+            if (hoveredEnemy.HasValue && hoveredEnemy.Value != _selectedEnemyIndex)
+            {
+                _selectedEnemyIndex = hoveredEnemy.Value;
+                RefreshCardPreviewsOnly();
+            }
+            _targetingArrow.ShowArrow(_dragOriginGlobal, mouse, hoveredEnemy.HasValue);
+        }
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (_bridge is null || !_bridge.HasActiveCombat || !IsVisibleInTree()) return;
+
+        if (@event is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Right && _draggingCardId.HasValue)
+        {
+            CancelDrag();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (@event is InputEventKey key && key.Pressed && !key.Echo)
+        {
+            if (key.Keycode == Key.Escape)
+            {
+                if (_pileModalPanel is not null && _pileModalPanel.Visible)
+                {
+                    _pileModalPanel.Visible = false;
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+                if (_draggingCardId.HasValue)
+                {
+                    CancelDrag();
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+            }
+            else if (key.Keycode is Key.E or Key.Space)
+            {
+                OnEndTurnPressed();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            else if (key.Keycode == Key.F)
+            {
+                ToggleFastMode();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            else if (key.Keycode >= Key.Key1 && key.Keycode <= Key.Key9)
+            {
+                int idx = (int)(key.Keycode - Key.Key1);
+                CombatSnapshot snap = _bridge.GetSnapshot();
+                if (idx < snap.Hand.Count)
+                {
+                    OnCardPlayRequested(snap.Hand[idx].InstanceId);
+                    GetViewport().SetInputAsHandled();
+                }
+            }
         }
     }
 
@@ -592,21 +712,47 @@ public partial class CombatGreyboxController : Control
         _handPanel.AddChild(handVBox);
 
         var handHeaderHBox = new HBoxContainer();
-        handHeaderHBox.AddThemeConstantOverride("separation", 12);
+        handHeaderHBox.AddThemeConstantOverride("separation", 8);
         handVBox.AddChild(handHeaderHBox);
+
+        _drawPileButton = new Button { Text = "抽牌堆 0", CustomMinimumSize = new Vector2(88, 28) };
+        _drawPileButton.Pressed += () => OpenPileModal("抽牌堆（乱序防透视）", isDrawPile: true, isDiscard: false);
+        handHeaderHBox.AddChild(_drawPileButton);
+
+        _discardPileButton = new Button { Text = "弃牌堆 0", CustomMinimumSize = new Vector2(88, 28) };
+        _discardPileButton.Pressed += () => OpenPileModal("弃牌堆", isDrawPile: false, isDiscard: true);
+        handHeaderHBox.AddChild(_discardPileButton);
+
+        _exhaustPileButton = new Button { Text = "消耗堆 0", CustomMinimumSize = new Vector2(84, 28) };
+        _exhaustPileButton.Pressed += () => OpenPileModal("消耗堆", isDrawPile: false, isDiscard: false);
+        handHeaderHBox.AddChild(_exhaustPileButton);
 
         _deckInfoLabel = new Label
         {
-            Text = "抽牌堆 0 | 弃牌堆 0 | 消耗堆 0",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            Text = "手牌 0/10",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis
         };
-        _deckInfoLabel.AddThemeFontSizeOverride("font_size", 13);
+        _deckInfoLabel.AddThemeFontSizeOverride("font_size", 12);
         handHeaderHBox.AddChild(_deckInfoLabel);
+
+        _potionBarContainer = new HBoxContainer { Name = "PotionBar", Visible = false };
+        _potionBarContainer.AddThemeConstantOverride("separation", 6);
+        handHeaderHBox.AddChild(_potionBarContainer);
+
+        _fastModeButton = new Button { Text = "常速 [F]", CustomMinimumSize = new Vector2(78, 28) };
+        _fastModeButton.Pressed += ToggleFastMode;
+        handHeaderHBox.AddChild(_fastModeButton);
+
+        _embeddedBotButton = new Button { Text = "Bot托管", CustomMinimumSize = new Vector2(82, 28), Visible = false };
+        _embeddedBotButton.Pressed += OnEmbeddedBotPressed;
+        handHeaderHBox.AddChild(_embeddedBotButton);
 
         _endTurnButton = new Button
         {
-            Text = "结束回合",
-            CustomMinimumSize = new Vector2(120, 32),
+            Text = "结束回合 [E]",
+            CustomMinimumSize = new Vector2(118, 30),
             FocusMode = FocusModeEnum.All
         };
         _endTurnButton.Pressed += OnEndTurnPressed;
@@ -616,14 +762,55 @@ public partial class CombatGreyboxController : Control
         {
             Name = "HandScroll",
             VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            CustomMinimumSize = new Vector2(0, 156),
+            CustomMinimumSize = new Vector2(0, 162),
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
         handVBox.AddChild(handScroll);
 
         _handContainer = new HBoxContainer { Name = "HandCards" };
-        _handContainer.AddThemeConstantOverride("separation", 10);
+        _handContainer.AddThemeConstantOverride("separation", 8);
         handScroll.AddChild(_handContainer);
+
+        // StS2 Bezier targeting arrow overlay (FullRect, ignores mouse)
+        _targetingArrow = new TargetingArrowOverlay { Name = "TargetingArrowOverlay" };
+        AddChild(_targetingArrow);
+
+        // StS2 Pile Inspector Modal (hidden by default)
+        _pileModalPanel = new PanelContainer
+        {
+            Name = "PileModalPanel",
+            Visible = false,
+            ZIndex = 90
+        };
+        _pileModalPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
+        _pileModalPanel.CustomMinimumSize = new Vector2(520, 340);
+        AddChild(_pileModalPanel);
+
+        var modalVBox = new VBoxContainer();
+        modalVBox.AddThemeConstantOverride("separation", 8);
+        _pileModalPanel.AddChild(modalVBox);
+
+        var modalHeader = new HBoxContainer();
+        modalVBox.AddChild(modalHeader);
+        _pileModalTitle = new Label { Text = "牌堆详情", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        modalHeader.AddChild(_pileModalTitle);
+        var closeModalBtn = new Button { Text = "关闭 [Esc]" };
+        closeModalBtn.Pressed += () => _pileModalPanel.Visible = false;
+        modalHeader.AddChild(closeModalBtn);
+
+        var modalScroll = new ScrollContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(490, 270)
+        };
+        modalVBox.AddChild(modalScroll);
+
+        _pileModalList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _pileModalList.AddThemeConstantOverride("separation", 4);
+        modalScroll.AddChild(_pileModalList);
+
+        ApplyEmbeddedModeVisibility();
     }
 
     private void RefreshView()
@@ -782,16 +969,25 @@ public partial class CombatGreyboxController : Control
         string targetName = snap.Enemies.Count > 0 && _selectedEnemyIndex < snap.Enemies.Count
             ? snap.Enemies[_selectedEnemyIndex].EffectiveName
             : "无";
-        _deckInfoLabel!.Text = $"手牌 {snap.Hand.Count}/10 | 抽牌 {snap.DrawPile.Count} | 弃牌 {snap.DiscardPile.Count} | 消耗 {snap.ExhaustPile.Count} | 目标：{targetName}";
+        _drawPileButton!.Text = $"抽牌 {snap.DrawPile.Count}";
+        _discardPileButton!.Text = $"弃牌 {snap.DiscardPile.Count}";
+        _exhaustPileButton!.Text = $"消耗 {snap.ExhaustPile.Count}";
+        _deckInfoLabel!.Text = $"手牌 {snap.Hand.Count}/10 | 目标：{targetName}";
         _deckInfoLabel.AddThemeColorOverride("font_color", primary);
         _endTurnButton!.Disabled = snap.Outcome != CombatOutcome.Ongoing || snap.Phase != CombatPhase.PlayerTurn;
 
-        foreach (CardInstanceSnapshot cardSnap in snap.Hand)
+        RefreshEmbeddedPotionBar(snap);
+
+        int handCount = snap.Hand.Count;
+        for (int h = 0; h < handCount; h++)
         {
-            EffectiveCardView view = _bridge.GetEffectiveCardView(cardSnap);
+            CardInstanceSnapshot cardSnap = snap.Hand[h];
+            EffectiveCardView view = _bridge.GetEffectiveCardView(cardSnap, _selectedEnemyIndex);
             var cardWidget = new CardViewControl();
             _handContainer!.AddChild(cardWidget);
             cardWidget.CardPlayRequested += OnCardPlayRequested;
+            cardWidget.CardDragStarted += OnCardDragStarted;
+            cardWidget.CardDragReleased += OnCardDragReleased;
 
             GreyboxThemeFactory.CardVisualStyle style = ResolveCardVisualStyle(view);
             string roleTag = FormatRoleTag(view);
@@ -810,8 +1006,20 @@ public partial class CombatGreyboxController : Control
                 statusHint,
                 canPlay,
                 style,
-                corrupted);
+                corrupted,
+                view.PreviewSummary,
+                view.PreviewDamage,
+                view.BaseDamage,
+                view.PreviewBlock,
+                view.BaseBlock,
+                hotkeyIndex: h + 1);
             _cardViews.Add(cardWidget);
+        }
+
+        if (_isEmbeddedRunMode && !_embeddedEndNotified && snap.Outcome != CombatOutcome.Ongoing)
+        {
+            _embeddedEndNotified = true;
+            _onEmbeddedCombatEnded?.Invoke();
         }
 
         // Refresh combat event log
@@ -880,6 +1088,8 @@ public partial class CombatGreyboxController : Control
             if (GodotObject.IsInstanceValid(cv))
             {
                 cv.CardPlayRequested -= OnCardPlayRequested;
+                cv.CardDragStarted -= OnCardDragStarted;
+                cv.CardDragReleased -= OnCardDragReleased;
                 cv.QueueFree();
             }
         }
@@ -907,10 +1117,235 @@ public partial class CombatGreyboxController : Control
         CardInstanceSnapshot? card = _bridge.GetSnapshot().Hand.FirstOrDefault(c => c.InstanceId == cardInstanceId);
         if (card is null) return;
 
-        EffectiveCardView view = _bridge.GetEffectiveCardView(card);
+        EffectiveCardView view = _bridge.GetEffectiveCardView(card, _selectedEnemyIndex);
         int? target = view.RequiresEnemyTarget ? _selectedEnemyIndex : null;
-        _bridge.PlayCard(cardInstanceId, target);
+        CommandResult res = _bridge.PlayCard(cardInstanceId, target);
+        if (res.Accepted) SpawnEventPopups(res.Events);
         RefreshView();
+    }
+
+    private void OnCardDragStarted(int cardInstanceId, Vector2 globalPos)
+    {
+        if (_bridge is null || !_bridge.HasActiveCombat) return;
+        _draggingCardId = cardInstanceId;
+        _dragOriginGlobal = globalPos;
+    }
+
+    private void OnCardDragReleased(int cardInstanceId, Vector2 globalPos)
+    {
+        if (_draggingCardId != cardInstanceId) return;
+        CancelDrag();
+
+        if (_bridge is null || !_bridge.HasActiveCombat) return;
+        CardInstanceSnapshot? card = _bridge.GetSnapshot().Hand.FirstOrDefault(c => c.InstanceId == cardInstanceId);
+        if (card is null) return;
+
+        EffectiveCardView view = _bridge.GetEffectiveCardView(card, _selectedEnemyIndex);
+        if (view.RequiresEnemyTarget)
+        {
+            int? dropEnemy = FindEnemyIndexUnderPoint(globalPos);
+            if (dropEnemy.HasValue)
+            {
+                _selectedEnemyIndex = dropEnemy.Value;
+                CommandResult res = _bridge.PlayCard(cardInstanceId, dropEnemy.Value);
+                if (res.Accepted) SpawnEventPopups(res.Events);
+                RefreshView();
+            }
+        }
+        else if (_handPanel is not null && globalPos.Y < _handPanel.GetGlobalRect().Position.Y + 20f)
+        {
+            CommandResult res = _bridge.PlayCard(cardInstanceId, null);
+            if (res.Accepted) SpawnEventPopups(res.Events);
+            RefreshView();
+        }
+    }
+
+    private void CancelDrag()
+    {
+        _draggingCardId = null;
+        _targetingArrow?.HideArrow();
+    }
+
+    private int? FindEnemyIndexUnderPoint(Vector2 globalPos)
+    {
+        for (int i = 0; i < _enemyViews.Count; i++)
+        {
+            if (GodotObject.IsInstanceValid(_enemyViews[i]) && _enemyViews[i].GetGlobalRect().HasPoint(globalPos))
+            {
+                return _enemyViews[i].EnemyIndex;
+            }
+        }
+        return null;
+    }
+
+    private void RefreshCardPreviewsOnly()
+    {
+        if (_bridge is null || !_bridge.HasActiveCombat) return;
+        CombatSnapshot snap = _bridge.GetSnapshot();
+        bool corrupted = snap.Player.IsCorruptedTier;
+        for (int i = 0; i < _cardViews.Count && i < snap.Hand.Count; i++)
+        {
+            EffectiveCardView view = _bridge.GetEffectiveCardView(snap.Hand[i], _selectedEnemyIndex);
+            GreyboxThemeFactory.CardVisualStyle style = ResolveCardVisualStyle(view);
+            bool canPlay = snap.Outcome == CombatOutcome.Ongoing
+                && snap.Phase == CombatPhase.PlayerTurn
+                && !view.Unplayable
+                && snap.Player.CurrentQi >= view.Cost;
+            _cardViews[i].Bind(
+                view.InstanceId,
+                view.Name,
+                view.Cost,
+                FormatRoleTag(view),
+                view.FlavorText,
+                FormatStatusHint(view, style),
+                canPlay,
+                style,
+                corrupted,
+                view.PreviewSummary,
+                view.PreviewDamage,
+                view.BaseDamage,
+                view.PreviewBlock,
+                view.BaseBlock,
+                hotkeyIndex: i + 1);
+        }
+    }
+
+    private void OpenPileModal(string title, bool isDrawPile, bool isDiscard)
+    {
+        if (_bridge is null || !_bridge.HasActiveCombat || _pileModalPanel is null || _pileModalList is null || _pileModalTitle is null)
+            return;
+
+        CombatSnapshot snap = _bridge.GetSnapshot();
+        IReadOnlyList<CardInstanceSnapshot> source = isDrawPile
+            ? snap.DrawPile.OrderBy(c => c.Definition.Id, StringComparer.Ordinal).ThenBy(c => c.InstanceId).ToArray()
+            : isDiscard
+                ? snap.DiscardPile
+                : snap.ExhaustPile;
+
+        _pileModalTitle.Text = $"{title}（共 {source.Count} 张）";
+        foreach (Node child in _pileModalList.GetChildren())
+        {
+            _pileModalList.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        if (source.Count == 0)
+        {
+            _pileModalList.AddChild(new Label { Text = "（当前为空）" });
+        }
+        else
+        {
+            foreach (CardInstanceSnapshot card in source)
+            {
+                EffectiveCardView view = _bridge.GetEffectiveCardView(card, _selectedEnemyIndex);
+                _pileModalList.AddChild(new Label
+                {
+                    Text = $"[{view.Cost}费] {view.Name} · {FormatRoleTag(view)} — {view.PreviewSummary}",
+                    AutowrapMode = TextServer.AutowrapMode.WordSmart
+                });
+            }
+        }
+
+        _pileModalPanel.Visible = true;
+    }
+
+    private void ToggleFastMode()
+    {
+        _fastMode = !_fastMode;
+        if (_fastModeButton is not null)
+        {
+            _fastModeButton.Text = _fastMode ? "极速 [F]" : "常速 [F]";
+        }
+    }
+
+    private void ApplyEmbeddedModeVisibility()
+    {
+        bool showSandbox = !_isEmbeddedRunMode;
+        if (_resetNormalButton is not null) _resetNormalButton.Visible = showSandbox;
+        if (_resetThresholdButton is not null) _resetThresholdButton.Visible = showSandbox;
+        if (_archetypeQingChengButton is not null) _archetypeQingChengButton.Visible = showSandbox;
+        if (_archetypeCommonerButton is not null) _archetypeCommonerButton.Visible = showSandbox;
+        if (_bossQingFengButton is not null) _bossQingFengButton.Visible = showSandbox;
+        if (_bossXuanJiZiButton is not null) _bossXuanJiZiButton.Visible = showSandbox;
+        if (_embeddedBotButton is not null) _embeddedBotButton.Visible = _isEmbeddedRunMode;
+        if (_potionBarContainer is not null) _potionBarContainer.Visible = _isEmbeddedRunMode;
+    }
+
+    private void RefreshEmbeddedPotionBar(CombatSnapshot snap)
+    {
+        if (!_isEmbeddedRunMode || _potionBarContainer is null || _getRunPotions is null) return;
+        foreach (Node child in _potionBarContainer.GetChildren())
+        {
+            _potionBarContainer.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        IReadOnlyList<string> potions = _getRunPotions();
+        bool canAct = snap.Outcome == CombatOutcome.Ongoing && snap.Phase == CombatPhase.PlayerTurn;
+        for (int i = 0; i < potions.Count; i++)
+        {
+            int slotIdx = i;
+            if (!PotionCatalog.TryGet(potions[i], out PotionDefinition? def) || def is null) continue;
+            var btn = new Button
+            {
+                Text = $"丹:{def.Name}",
+                TooltipText = def.Description,
+                Disabled = !canAct,
+                CustomMinimumSize = new Vector2(72, 26)
+            };
+            btn.Pressed += () =>
+            {
+                if (_onUseRunPotion is not null && _onUseRunPotion(slotIdx, def.RequiresEnemyTarget ? _selectedEnemyIndex : null))
+                {
+                    RefreshView();
+                }
+            };
+            _potionBarContainer.AddChild(btn);
+        }
+    }
+
+    private void OnEmbeddedBotPressed()
+    {
+        _onEmbeddedBotAuto?.Invoke();
+    }
+
+    private void SpawnEventPopups(IReadOnlyList<CombatEvent> events)
+    {
+        if (DisplayServer.GetName() == "headless" || events.Count == 0) return;
+
+        float duration = _fastMode ? 0.25f : 0.65f;
+        int offset = 0;
+        foreach (CombatEvent evt in events)
+        {
+            string? text = evt switch
+            {
+                DamageDealtEvent dmg when dmg.HpLoss > 0 => $"-{dmg.HpLoss} HP",
+                StaggerBreakTriggeredEvent => "门户大开！",
+                InsightTierChangedEvent tier => tier.IsCorruptedTier ? "【窥真破限 · 画皮剥落】" : "【心神回明】",
+                _ => null
+            };
+            if (text is null) continue;
+
+            var popup = new Label
+            {
+                Text = text,
+                ZIndex = 95,
+                Position = new Vector2(Size.X * 0.5f - 60f, Size.Y * 0.34f + offset * 22f)
+            };
+            popup.AddThemeFontSizeOverride("font_size", 16);
+            popup.AddThemeColorOverride("font_color", new Color("ffdd77"));
+            AddChild(popup);
+            offset++;
+
+            Tween tween = CreateTween();
+            tween.SetParallel(true);
+            tween.TweenProperty(popup, "position:y", popup.Position.Y - 36f, duration);
+            tween.TweenProperty(popup, "modulate:a", 0f, duration);
+            tween.Chain().TweenCallback(Callable.From(() =>
+            {
+                if (GodotObject.IsInstanceValid(popup)) popup.QueueFree();
+            }));
+        }
     }
 
     private void OnEnemySelected(int enemyIndex)

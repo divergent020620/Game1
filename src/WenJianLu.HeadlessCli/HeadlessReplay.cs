@@ -29,8 +29,91 @@ internal static class HeadlessReplay
             CliScenario.Sprint3Bot => RunSprint3Bot(options, dataDirectory),
             CliScenario.Sprint4Run => RunSprint4Run(options, dataDirectory),
             CliScenario.Sprint5Meta => RunSprint5Meta(options, dataDirectory),
+            CliScenario.Sprint5BBalance => RunSprint5BBalance(options, dataDirectory),
             _ => RunSprint1(options, dataDirectory),
         };
+
+    private static int RunSprint5BBalance(CliOptions options, string dataDirectory)
+    {
+        var starter = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.CardsFileName));
+        var sprint2 = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Sprint2CardsFileName));
+        var qc = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.QingChengCardsFileName));
+        var sj = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.CommonerCardsFileName));
+        var merged = JsonDataLoader.MergeCardCatalogs(starter, sprint2, qc, sj);
+        var enemies = JsonDataLoader.LoadEnemiesFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Act1EnemiesFileName));
+        var kungFus = KungFuDataLoader.LoadFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.KungFuFileName));
+        var encounters = EncounterDataLoader.LoadFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Act1EncountersFileName));
+
+        int perArchetype = Math.Max(1, options.Runs);
+        Console.WriteLine($"[Config] scenario=sprint5b-balance seed={options.Seed} runsPerArchetype={perArchetype}");
+
+        int crashes = 0;
+        foreach (string arch in new[] { "QINGCHENG", "COMMONER" })
+        {
+            int wins = 0;
+            int totalNodes = 0;
+            int totalInsight = 0;
+            int reached60 = 0;
+            for (int i = 0; i < perArchetype; i++)
+            {
+                try
+                {
+                    var run = new RunController(merged, qc, sj, enemies, kungFus, encounters);
+                    run.StartNewRun(options.Seed + (ulong)i, arch, initialInsight: 0);
+                    int guard = 0;
+                    while (run.State.Phase is not (RunPhase.Victory or RunPhase.Defeat) && guard++ < 80)
+                    {
+                        switch (run.State.Phase)
+                        {
+                            case RunPhase.MapNavigation:
+                                var sel = run.GetSelectableNodeIds();
+                                if (sel.Count == 0) break;
+                                run.SelectMapNode(sel[0]);
+                                break;
+                            case RunPhase.InCombat:
+                                run.RunAutomatedBotCombat();
+                                break;
+                            case RunPhase.CombatReward:
+                                run.ClaimRewardSilver();
+                                run.ClaimRewardPotion();
+                                if (run.State.Deck.Count < 17 && run.State.PendingRewardCards.Count > 0)
+                                    run.ChooseCardReward(0);
+                                else
+                                    run.SkipCardReward();
+                                break;
+                            case RunPhase.InEncounter:
+                                var enc = run.State.ActiveEncounter!;
+                                var opt = enc.Options.First(o => EncounterResolver.IsOptionUnlocked(o, run.State));
+                                run.ResolveEncounterOption(opt.Id);
+                                break;
+                            case RunPhase.InInn:
+                                if (run.State.CurrentHp < run.State.MaxHp * 70 / 100) run.InnRest();
+                                else run.InnUpgradeCard(0);
+                                run.LeaveInn();
+                                break;
+                            case RunPhase.InMarket:
+                                run.LeaveMarket();
+                                break;
+                        }
+                    }
+
+                    if (run.State.Phase == RunPhase.Victory) wins++;
+                    totalNodes += run.State.VisitedNodeIds.Count;
+                    totalInsight += run.State.Insight;
+                    if (run.State.Insight >= 60) reached60++;
+                }
+                catch
+                {
+                    crashes++;
+                }
+            }
+
+            Console.WriteLine($"  [{arch,-9}] runs={perArchetype} wins={wins} ({wins * 100.0 / perArchetype:F1}%) avgNodes={totalNodes / (double)perArchetype:F1} avgInsight={totalInsight / (double)perArchetype:F1} insight>=60={reached60}/{perArchetype}");
+        }
+
+        Console.WriteLine($"Crashes: {crashes}");
+        return crashes == 0 ? 0 : 1;
+    }
 
     private static int RunSprint5Meta(CliOptions options, string dataDirectory)
     {

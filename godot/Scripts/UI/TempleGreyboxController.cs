@@ -10,10 +10,10 @@ using WenJianLu.Core.Persistence;
 using WenJianLu.Core.Run;
 
 /// <summary>
-/// Pure Control greybox UI for Sprint 5 Temple hub:
+/// Pure Control greybox UI for Sprint 5/5B Temple hub:
 /// Currency bar, scrollable 奇经八脉 (Meridians 1–8 + 7/8 Old God Sigil status),
-/// and scrollable 藏经阁 / 12-point loadout builder.
-/// Strictly one-way presentation over <see cref="MetaSaveData"/> and Core Meta services (zero art generation).
+/// interactive 藏经阁 two-step unlock, interactive 12-point loadout editor, and New Run / Resume Run entry points.
+/// Zero image/art generation.
 /// </summary>
 public partial class TempleGreyboxController : Control
 {
@@ -26,12 +26,19 @@ public partial class TempleGreyboxController : Control
     private EncounterCatalog _act1Encounters = null!;
 
     private MetaSaveData _meta = new();
+    private bool _hasSavedRun;
+    private Action? _onSaveMeta;
+    private Action? _onStartNewRun;
+    private Action? _onResumeSavedRun;
     private string _statusMessage = "破庙闭关就绪（纯灰盒模式）。";
 
     private Label? _currencyLabel;
     private Label? _sigilLabel;
     private Label? _statusLabel;
     private Button? _simulateSettlementButton;
+    private Button? _saveMetaButton;
+    private Button? _startRunButton;
+    private Button? _resumeRunButton;
     private VBoxContainer? _meridiansVBox;
     private VBoxContainer? _libraryVBox;
 
@@ -46,16 +53,36 @@ public partial class TempleGreyboxController : Control
     public override void _ExitTree()
     {
         if (_simulateSettlementButton is not null && GodotObject.IsInstanceValid(_simulateSettlementButton))
-        {
             _simulateSettlementButton.Pressed -= OnSimulateSettlementPressed;
-        }
+        if (_saveMetaButton is not null && GodotObject.IsInstanceValid(_saveMetaButton))
+            _saveMetaButton.Pressed -= OnSaveMetaPressed;
+        if (_startRunButton is not null && GodotObject.IsInstanceValid(_startRunButton))
+            _startRunButton.Pressed -= OnStartRunPressed;
+        if (_resumeRunButton is not null && GodotObject.IsInstanceValid(_resumeRunButton))
+            _resumeRunButton.Pressed -= OnResumeRunPressed;
     }
 
-    /// <summary>
-    /// Variant-safe Sprint 5 headless verifier called by TestTempleGreyboxLayout.gd.
-    /// Exercises settlement, meridian unlocks, library two-step unlocks, 12-point loadout validation,
-    /// and atomic meta_save.json round-trip.
-    /// </summary>
+    public void BindMetaAndCallbacks(
+        MetaSaveData meta,
+        bool hasSavedRun,
+        Action? onSaveMeta,
+        Action? onStartNewRun,
+        Action? onResumeSavedRun,
+        string? bannerMessage = null)
+    {
+        _meta = meta ?? throw new ArgumentNullException(nameof(meta));
+        _hasSavedRun = hasSavedRun;
+        _onSaveMeta = onSaveMeta;
+        _onStartNewRun = onStartNewRun;
+        _onResumeSavedRun = onResumeSavedRun;
+        if (!string.IsNullOrWhiteSpace(bannerMessage))
+        {
+            _statusMessage = bannerMessage;
+        }
+        RefreshView();
+    }
+
+    /// <summary>Variant-safe Sprint 5 headless verifier called by TestTempleGreyboxLayout.gd.</summary>
     public Godot.Collections.Dictionary RunSprint5TempleDemoAndAssertState()
     {
         var result = new Godot.Collections.Dictionary
@@ -77,7 +104,6 @@ public partial class TempleGreyboxController : Control
 
             _meta = new MetaSaveData();
 
-            // 1. Run a short Act 1 session and settle with high insight
             var run = new RunController(_mergedCards, _qingChengCards, _commonerCards, _act1Enemies, _kungFus, _act1Encounters);
             run.StartNewRun(202605UL, "QINGCHENG", initialInsight: 65);
             IReadOnlyList<string> firstChoices = run.GetSelectableNodeIds();
@@ -92,7 +118,6 @@ public partial class TempleGreyboxController : Control
 
             TempleSettlementReport report = TempleSettlementService.SettleRun(_meta, run.State);
 
-            // 2. Grant additional currency to test Meridians 1..4 + 5..8 sigil reveal interface
             _meta.Currencies.CombatInsight += 4000;
             _meta.Currencies.MartialScrolls += 100;
 
@@ -105,7 +130,6 @@ public partial class TempleGreyboxController : Control
             bool m7 = MeridianService.TryUnlockNextTier(_meta, MeridianService.IdYangWei, out _);
             bool m8 = MeridianService.TryUnlockNextTier(_meta, MeridianService.IdYinWei, out _);
 
-            // 3. Two-step unlock + 12-point loadout build
             bool uCard = LibraryLoadoutService.TryUnlockCard(_meta, _mergedCards, "qc_bajian", out _);
             bool uKf = LibraryLoadoutService.TryUnlockKungFu(_meta, _kungFus, "kf_zixia", out _);
             bool uTok = LibraryLoadoutService.TryUnlockToken(_meta, LibraryLoadoutService.TokenQingChengTassel, out _);
@@ -125,7 +149,6 @@ public partial class TempleGreyboxController : Control
                 _kungFus,
                 budgetOverride: 12);
 
-            // 4. Atomic save & reload verification
             MetaSaveSerializer.SaveToFile(metaPath, _meta);
             SaveLoadOutcome<MetaSaveData> loaded = MetaSaveSerializer.LoadFromFile(metaPath);
             _meta = loaded.Data;
@@ -196,10 +219,10 @@ public partial class TempleGreyboxController : Control
         AddChild(backdrop);
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 16);
-        margin.AddThemeConstantOverride("margin_right", 16);
-        margin.AddThemeConstantOverride("margin_top", 12);
-        margin.AddThemeConstantOverride("margin_bottom", 12);
+        margin.AddThemeConstantOverride("margin_left", 14);
+        margin.AddThemeConstantOverride("margin_right", 14);
+        margin.AddThemeConstantOverride("margin_top", 10);
+        margin.AddThemeConstantOverride("margin_bottom", 10);
         backdrop.AddChild(margin);
 
         var rootVBox = new VBoxContainer
@@ -207,7 +230,7 @@ public partial class TempleGreyboxController : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
-        rootVBox.AddThemeConstantOverride("separation", 10);
+        rootVBox.AddThemeConstantOverride("separation", 8);
         margin.AddChild(rootVBox);
 
         // Top Bar
@@ -215,29 +238,35 @@ public partial class TempleGreyboxController : Control
         rootVBox.AddChild(topPanel);
 
         var topHBox = new HBoxContainer();
-        topHBox.AddThemeConstantOverride("separation", 12);
+        topHBox.AddThemeConstantOverride("separation", 8);
         topPanel.AddChild(topHBox);
 
         _currencyLabel = new Label
         {
             Name = "CurrencyLabel",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             Text = "破庙闭关",
         };
         topHBox.AddChild(_currencyLabel);
 
-        _sigilLabel = new Label
-        {
-            Name = "SigilLabel",
-            Text = "铜人完好",
-        };
+        _sigilLabel = new Label { Name = "SigilLabel", Text = "铜人完好" };
         topHBox.AddChild(_sigilLabel);
 
-        _simulateSettlementButton = new Button
-        {
-            Name = "SimulateSettlementButton",
-            Text = "模拟局末结算",
-        };
+        _saveMetaButton = new Button { Name = "SaveMetaButton", Text = "保存" };
+        _saveMetaButton.Pressed += OnSaveMetaPressed;
+        topHBox.AddChild(_saveMetaButton);
+
+        _resumeRunButton = new Button { Name = "ResumeRunButton", Text = "继续征程", Disabled = true };
+        _resumeRunButton.Pressed += OnResumeRunPressed;
+        topHBox.AddChild(_resumeRunButton);
+
+        _startRunButton = new Button { Name = "StartRunButton", Text = "下山讨薪" };
+        _startRunButton.Pressed += OnStartRunPressed;
+        topHBox.AddChild(_startRunButton);
+
+        _simulateSettlementButton = new Button { Name = "SimulateSettlementButton", Text = "模拟结算" };
         _simulateSettlementButton.Pressed += OnSimulateSettlementPressed;
         topHBox.AddChild(_simulateSettlementButton);
 
@@ -248,7 +277,7 @@ public partial class TempleGreyboxController : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
-        splitHBox.AddThemeConstantOverride("separation", 12);
+        splitHBox.AddThemeConstantOverride("separation", 10);
         rootVBox.AddChild(splitHBox);
 
         // Left: Meridians Panel
@@ -266,8 +295,7 @@ public partial class TempleGreyboxController : Control
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
         leftPanel.AddChild(leftOuterVBox);
-
-        leftOuterVBox.AddChild(new Label { Text = "【奇经八脉】铜人经络养成（1~4脉生效 / 5~8脉与旧日印记接口）" });
+        leftOuterVBox.AddChild(new Label { Text = "【奇经八脉】铜人经络养成（1~4脉局内生效 / 5~8脉与旧日印记）" });
 
         var leftScroll = new ScrollContainer
         {
@@ -277,15 +305,11 @@ public partial class TempleGreyboxController : Control
         };
         leftOuterVBox.AddChild(leftScroll);
 
-        _meridiansVBox = new VBoxContainer
-        {
-            Name = "MeridiansList",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-        };
+        _meridiansVBox = new VBoxContainer { Name = "MeridiansList", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _meridiansVBox.AddThemeConstantOverride("separation", 6);
         leftScroll.AddChild(_meridiansVBox);
 
-        // Right: Library & Loadout Panel
+        // Right: Interactive Library & 12-Point Loadout Panel
         var rightPanel = new PanelContainer
         {
             Name = "LibraryPanel",
@@ -300,8 +324,7 @@ public partial class TempleGreyboxController : Control
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
         rightPanel.AddChild(rightOuterVBox);
-
-        rightOuterVBox.AddChild(new Label { Text = "【藏经阁 & 12点悟性配装】两步解锁与起手牌组构建" });
+        rightOuterVBox.AddChild(new Label { Text = "【藏经阁图鉴解锁 & 12点悟性配装】" });
 
         var rightScroll = new ScrollContainer
         {
@@ -311,11 +334,7 @@ public partial class TempleGreyboxController : Control
         };
         rightOuterVBox.AddChild(rightScroll);
 
-        _libraryVBox = new VBoxContainer
-        {
-            Name = "LibraryList",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-        };
+        _libraryVBox = new VBoxContainer { Name = "LibraryList", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _libraryVBox.AddThemeConstantOverride("separation", 6);
         rightScroll.AddChild(_libraryVBox);
 
@@ -335,15 +354,13 @@ public partial class TempleGreyboxController : Control
     private void RefreshView()
     {
         if (_currencyLabel is null || _sigilLabel is null || _statusLabel is null || _meridiansVBox is null || _libraryVBox is null)
-        {
             return;
-        }
 
         MetaRunModifiers mods = MeridianService.ComputeRunModifiers(_meta);
         LoadoutValidationResult loadoutCheck = LibraryLoadoutService.ValidateLoadout(_meta, _meta.ActiveLoadout, _mergedCards, _kungFus);
 
         _currencyLabel.Text =
-            $"实战感悟: {_meta.Currencies.CombatInsight} | 武学残卷: {_meta.Currencies.MartialScrolls} | 初始HP: {mods.BaseMaxHp} | 悟性配装: {loadoutCheck.UsedPoints}/{mods.MaxLoadoutBudget}";
+            $"感悟:{_meta.Currencies.CombatInsight} | 残卷:{_meta.Currencies.MartialScrolls} | HP:{mods.BaseMaxHp} | 悟性:{loadoutCheck.UsedPoints}/{mods.MaxLoadoutBudget}";
 
         _sigilLabel.Text = _meta.SigilReveal.OldGodSigilRevealed
             ? "【旧日印记显露】"
@@ -351,8 +368,13 @@ public partial class TempleGreyboxController : Control
                 ? "【铜人裂纹初现】"
                 : "【铜人完好】";
 
+        if (_resumeRunButton is not null) _resumeRunButton.Disabled = !_hasSavedRun || _onResumeSavedRun is null;
+        if (_startRunButton is not null) _startRunButton.Disabled = !loadoutCheck.IsValid || _onStartNewRun is null;
+        if (_saveMetaButton is not null) _saveMetaButton.Disabled = _onSaveMeta is null;
+
         _statusLabel.Text = _statusMessage;
 
+        // Meridians List
         ClearChildren(_meridiansVBox);
         foreach (MeridianDefinition meridian in MeridianService.AllMeridians)
         {
@@ -360,31 +382,30 @@ public partial class TempleGreyboxController : Control
             bool canUnlock = MeridianService.CanUnlockNextTier(_meta, meridian.Id, out string? reason);
             string nextInfo = tier >= 3
                 ? "已圆满 (3/3)"
-                : $"下重消耗 {meridian.Tiers[tier].Cost} 感悟：{meridian.Tiers[tier].EffectSummary}";
+                : $"下重 {meridian.Tiers[tier].Cost} 感悟：{meridian.Tiers[tier].EffectSummary}";
 
             var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            row.AddThemeConstantOverride("separation", 8);
-
-            var lbl = new Label
+            row.AddThemeConstantOverride("separation", 6);
+            row.AddChild(new Label
             {
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 Text = $"{meridian.Order}. {meridian.Name} [{tier}/3] - {nextInfo}",
                 AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            };
-            row.AddChild(lbl);
+            });
 
             string capturedId = meridian.Id;
             var btn = new Button
             {
                 Text = tier >= 3 ? "圆满" : "打通",
                 Disabled = !canUnlock,
-                TooltipText = reason ?? "点击消耗实战感悟打通下一重",
+                TooltipText = reason ?? "消耗实战感悟打通下一重",
             };
             btn.Pressed += () =>
             {
                 if (MeridianService.TryUnlockNextTier(_meta, capturedId, out string? err))
                 {
                     _statusMessage = $"成功打通「{meridian.Name}」第 {_meta.GetMeridianTier(capturedId)} 重。";
+                    _onSaveMeta?.Invoke();
                 }
                 else
                 {
@@ -396,23 +417,174 @@ public partial class TempleGreyboxController : Control
             _meridiansVBox.AddChild(row);
         }
 
+        // Interactive Library Unlock + 12-Point Loadout Builder
         ClearChildren(_libraryVBox);
         _libraryVBox.AddChild(new Label
         {
-            Text = $"当前配装校验: {(loadoutCheck.IsValid ? "合法" : "非法")} ({loadoutCheck.UsedPoints}/{loadoutCheck.MaxPoints}) {(loadoutCheck.Error ?? string.Empty)}",
+            Text = $"当前配装校验: {(loadoutCheck.IsValid ? "✓ 合法" : "✗ 非法")} ({loadoutCheck.UsedPoints}/{loadoutCheck.MaxPoints} 点) {loadoutCheck.Error ?? string.Empty}",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
-        _libraryVBox.AddChild(new Label
+
+        // 1. Origin Tokens (unlock & equip)
+        _libraryVBox.AddChild(new Label { Text = "— 门派信物（15 残卷解锁 / 2 悟性点）—" });
+        foreach (OriginTokenDefinition token in LibraryLoadoutService.AllOriginTokens)
         {
-            Text = $"已见卡牌: {_meta.Codex.SeenCardIds.Count} | 已解锁卡牌: {_meta.Codex.UnlockedCardIds.Count} | 已见内功: {_meta.Codex.SeenKungFuIds.Count} | 已解锁内功: {_meta.Codex.UnlockedKungFuIds.Count} | 已解锁信物: {_meta.Codex.UnlockedTokenIds.Count}",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-        });
-        _libraryVBox.AddChild(new Label
+            bool unlocked = _meta.Codex.UnlockedTokenIds.Contains(token.Id);
+            bool equipped = string.Equals(_meta.ActiveLoadout.OriginTokenId, token.Id, StringComparison.Ordinal);
+            string tokId = token.Id;
+
+            var btn = new Button
+            {
+                Text = !unlocked
+                    ? $"解锁信物：{token.Name} ({token.UnlockScrollCost}残卷) — {token.Description}"
+                    : equipped
+                        ? $"✓ 已佩戴信物：{token.Name}（点击卸下）"
+                        : $"佩戴信物：{token.Name} (2点)",
+                Disabled = !unlocked && _meta.Currencies.MartialScrolls < token.UnlockScrollCost,
+            };
+            btn.Pressed += () =>
+            {
+                if (!unlocked)
+                {
+                    _statusMessage = LibraryLoadoutService.TryUnlockToken(_meta, tokId, out string? err)
+                        ? $"已解锁信物「{token.Name}」。"
+                        : err ?? "解锁失败。";
+                }
+                else
+                {
+                    _meta.ActiveLoadout.OriginTokenId = equipped ? null : tokId;
+                    _statusMessage = equipped ? $"已卸下信物「{token.Name}」。" : $"已佩戴信物「{token.Name}」。";
+                }
+                _onSaveMeta?.Invoke();
+                RefreshView();
+            };
+            _libraryVBox.AddChild(btn);
+        }
+
+        // 2. Seen & Unlocked KungFus
+        _libraryVBox.AddChild(new Label { Text = "— 藏经阁内功（已见方可残卷解锁；蓝 3 点 / 紫 6 点）—" });
+        var eligibleKfs = _kungFus.Kungfus
+            .Where(k => !string.Equals(k.Rarity, "LEGENDARY", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(k.Rarity, "BASIC", StringComparison.OrdinalIgnoreCase)
+                && (_meta.Codex.SeenKungFuIds.Contains(k.Id) || _meta.Codex.UnlockedKungFuIds.Contains(k.Id)))
+            .ToArray();
+
+        if (eligibleKfs.Length == 0)
         {
-            Text = $"当前携带内功: {_meta.ActiveLoadout.EquippedKungFuId ?? LibraryLoadoutService.DefaultStarterKungFuId} | 替换卡牌: [{string.Join(", ", _meta.ActiveLoadout.ReplacedCardIds)}] | 信物: {_meta.ActiveLoadout.OriginTokenId ?? "无"}",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-        });
+            _libraryVBox.AddChild(new Label { Text = "（尚未在局内见过可解锁内功，先下山一战或点模拟结算）" });
+        }
+        foreach (KungFuDefinition kf in eligibleKfs)
+        {
+            bool unlocked = _meta.Codex.UnlockedKungFuIds.Contains(kf.Id);
+            bool equipped = string.Equals(_meta.ActiveLoadout.EquippedKungFuId, kf.Id, StringComparison.Ordinal);
+            int scrollCost = LibraryLoadoutService.GetKungFuUnlockScrollCost(kf);
+            int ptCost = string.Equals(kf.Rarity, "EPIC", StringComparison.OrdinalIgnoreCase) ? 6 : 3;
+            string kfId = kf.Id;
+
+            var btn = new Button
+            {
+                Text = !unlocked
+                    ? $"解锁内功：{kf.Normal.Name} ({kf.Rarity} · {scrollCost}残卷)"
+                    : equipped
+                        ? $"✓ 已装备主修：{kf.Normal.Name} ({ptCost}点，点击改回基础吐纳)"
+                        : $"装备主修：{kf.Normal.Name} ({ptCost}点)",
+                Disabled = !unlocked && _meta.Currencies.MartialScrolls < scrollCost,
+            };
+            btn.Pressed += () =>
+            {
+                if (!unlocked)
+                {
+                    _statusMessage = LibraryLoadoutService.TryUnlockKungFu(_meta, _kungFus, kfId, out string? err)
+                        ? $"已解锁内功「{kf.Normal.Name}」。"
+                        : err ?? "解锁失败。";
+                }
+                else
+                {
+                    _meta.ActiveLoadout.EquippedKungFuId = equipped ? null : kfId;
+                    _statusMessage = equipped ? "已恢复默认吐纳。" : $"已选择初始内功「{kf.Normal.Name}」。";
+                }
+                _onSaveMeta?.Invoke();
+                RefreshView();
+            };
+            _libraryVBox.AddChild(btn);
+        }
+
+        // 3. Base Card Removal (0..7)
+        bool hasRemoval = _meta.ActiveLoadout.RemovedBaseSlotIndex.HasValue;
+        var rmBaseBtn = new Button
+        {
+            Text = hasRemoval
+                ? $"✓ 已移除基础槽 #{_meta.ActiveLoadout.RemovedBaseSlotIndex}（3点，点击恢复）"
+                : "精简起手：移除 1 张基础拳脚牌（槽0，3悟性点）",
+        };
+        rmBaseBtn.Pressed += () =>
+        {
+            _meta.ActiveLoadout.RemovedBaseSlotIndex = hasRemoval ? null : 0;
+            _onSaveMeta?.Invoke();
+            RefreshView();
+        };
+        _libraryVBox.AddChild(rmBaseBtn);
+
+        // 4. Seen & Unlocked Cards (up to 12 shown cleanly)
+        _libraryVBox.AddChild(new Label { Text = "— 藏经阁招式牌（普通 3残卷/2点，稀有 8残卷/4点）—" });
+        var eligibleCards = _mergedCards.CardsById.Values
+            .Where(c => !c.CanSlotAsUltimate && !c.IsPollution
+                && !string.Equals(c.Rarity, "BASIC", StringComparison.OrdinalIgnoreCase)
+                && (_meta.Codex.SeenCardIds.Contains(c.Id) || _meta.Codex.UnlockedCardIds.Contains(c.Id)))
+            .OrderBy(c => c.Id, StringComparer.Ordinal)
+            .Take(12)
+            .ToArray();
+
+        if (eligibleCards.Length == 0)
+        {
+            _libraryVBox.AddChild(new Label { Text = "（尚未在局内见过招式牌）" });
+        }
+        foreach (CardDefinition card in eligibleCards)
+        {
+            bool unlocked = _meta.Codex.UnlockedCardIds.Contains(card.Id);
+            bool inLoadout = _meta.ActiveLoadout.ReplacedCardIds.Contains(card.Id);
+            int scrollCost = LibraryLoadoutService.GetCardUnlockScrollCost(card);
+            int ptCost = string.Equals(card.Rarity, "RARE", StringComparison.OrdinalIgnoreCase) ? 4 : 2;
+            string cid = card.Id;
+
+            var btn = new Button
+            {
+                Text = !unlocked
+                    ? $"解锁招式：{card.NormalState.Name} ({card.Rarity} · {scrollCost}残卷)"
+                    : inLoadout
+                        ? $"✓ 已编入配装：{card.NormalState.Name} ({ptCost}点，点击移出)"
+                        : $"编入配装：{card.NormalState.Name} ({card.ComboRole} · {ptCost}点)",
+                Disabled = !unlocked && _meta.Currencies.MartialScrolls < scrollCost,
+            };
+            btn.Pressed += () =>
+            {
+                if (!unlocked)
+                {
+                    _statusMessage = LibraryLoadoutService.TryUnlockCard(_meta, _mergedCards, cid, out string? err)
+                        ? $"已解锁招式「{card.NormalState.Name}」。"
+                        : err ?? "解锁失败。";
+                }
+                else
+                {
+                    if (inLoadout) _meta.ActiveLoadout.ReplacedCardIds.Remove(cid);
+                    else _meta.ActiveLoadout.ReplacedCardIds.Add(cid);
+                }
+                _onSaveMeta?.Invoke();
+                RefreshView();
+            };
+            _libraryVBox.AddChild(btn);
+        }
     }
+
+    private void OnSaveMetaPressed()
+    {
+        _onSaveMeta?.Invoke();
+        _statusMessage = "已原子保存 meta_save.json。";
+        RefreshView();
+    }
+
+    private void OnStartRunPressed() => _onStartNewRun?.Invoke();
+    private void OnResumeRunPressed() => _onResumeSavedRun?.Invoke();
 
     private void OnSimulateSettlementPressed()
     {
@@ -420,6 +592,7 @@ public partial class TempleGreyboxController : Control
         run.StartNewRun(202605UL, "QINGCHENG", initialInsight: 65);
         TempleSettlementReport report = TempleSettlementService.SettleRun(_meta, run.State);
         _statusMessage = $"模拟破庙结算完成：感悟 +{report.CombatInsightGained}，残卷 +{report.MartialScrollsGained}。";
+        _onSaveMeta?.Invoke();
         RefreshView();
     }
 
