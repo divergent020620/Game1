@@ -119,6 +119,14 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "handoff": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "1b0bcb3a4fc86b2fd3ced50146d519ae7a244097b56c9ae5c806e81654fddafb",
+      "installMode": "copy",
+      "skillPath": "skills/productivity/handoff/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "procedural-gen": {
       "commit": "2edd54a2af7234030770e862b155057df79988be",
       "computedHash": "84fecf286eb1f2931424e1516a909e309afab3f09fcbec0012193864b881ad8d",
