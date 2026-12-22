@@ -1,0 +1,67 @@
+{
+  "$schema": "https://wenjianlu.dev/schemas/enemy.v1.json",
+  "enemies": [
+    {
+      "id": "enemy_qc_sword_boy",
+      "act": 1,
+      "role": "NORMAL",
+      "baseMaxHp": 36,
+      "baseMaxPosture": 4,
+      "corruptedMaxPosture": 3,
+      "baseBoneArmor": 0,
+      "onStaggerBreakSelfDamage": 5,
+      "onFastHitInjectCardId": "pol_whisper",
+      "normalName": "青城闭关剑童",
+      "corruptedName": "剑骨寄生体",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "青城快剑", "style": "FAST", "damage": 4, "hits": 2, "block": 0 },
+          "corrupted": { "name": "骨剑连刺", "style": "FAST", "damage": 4, "hits": 2, "block": 0 }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "横剑架势", "style": "BUFF", "damage": 0, "hits": 1, "block": 6 },
+          "corrupted": { "name": "骨刺撑架", "style": "BUFF", "damage": 0, "hits": 1, "block": 6 }
+        }
+      ]
+    },
+    {
+      "id": "enemy_qc_wooden_puppet",
+      "act": 1,
+      "role": "ELITE",
+      "baseMaxHp": 55,
+      "baseMaxPosture": 6,
+      "baseBoneArmor": 4,
+      "normalName": "外门试剑木偶",
+      "corruptedName": "缝合工友傀儡",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "木臂重拍", "style": "HARD", "damage": 10, "hits": 1, "block": 0 },
+          "corrupted": { "name": "缝合重锤", "style": "HARD", "damage": 10, "hits": 1, "block": 0 }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "叠甲架势", "style": "BUFF", "damage": 0, "hits": 1, "block": 8 },
+          "corrupted": { "name": "骨甲增生", "style": "BUFF", "damage": 0, "hits": 1, "block": 8 }
+        }
+      ]
+    },
+    {
+      "id": "minion_worm_servant",
+      "act": 2,
+      "role": "MINION",
+      "baseMaxHp": 15,
+      "baseMaxPosture": 2,
+      "normalName": "虫侍",
+      "corruptedName": "虫侍",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "啃噬", "style": "FAST", "damage": 4, "hits": 1, "block": 0 }
+        }
+      ]
+    }
+  ]
+}

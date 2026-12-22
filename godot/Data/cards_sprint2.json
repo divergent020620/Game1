@@ -1,0 +1,425 @@
+{
+  "$schema": "https://wenjianlu.dev/schemas/card.v1.json",
+  "starterDeck": [
+    "qc_bajian", "qc_bajian",
+    "qc_yunlong", "qc_yunlong",
+    "qc_guiqiao", "qc_guiqiao",
+    "qc_tingfeng",
+    "qc_jianji",
+    "sj_chaidao", "sj_chaidao"
+  ],
+  "cards": [
+    {
+      "id": "qc_bajian",
+      "archetype": "QINGCHENG",
+      "rarity": "COMMON",
+      "cardType": "ATTACK",
+      "comboRole": "OPENER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "CORRUPT",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "拔剑式",
+        "flavorText": "青城外门起手，轻灵如鹤出松林。",
+        "artOverlayId": "art_qc_bajian_ink",
+        "cost": 0,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 5, "upgraded": 8 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "IS_FIRST_CARD_OF_TURN",
+            "then": [
+              { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 },
+              { "op": "GAIN_RESOURCE", "target": "SELF", "base": 1, "upgraded": 1, "resource": "SWORD_INTENT" }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "剥皮引",
+        "flavorText": "划开手腕旧疤，放袖里那截东西出来喘口气。",
+        "artOverlayId": "art_qc_bajian_eldritch",
+        "cost": 0,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 7, "upgraded": 10 },
+          { "op": "APPLY_STATUS", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2, "status": "INTERNAL_INJURY" },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "IS_FIRST_CARD_OF_TURN",
+            "then": [
+              { "op": "DRAW_CARDS", "target": "SELF", "base": 2, "upgraded": 2 },
+              { "op": "MODIFY_INSIGHT", "target": "SELF", "base": 2, "upgraded": 2 },
+              { "op": "INJECT_CARD", "target": "SELF", "base": 0, "upgraded": 0, "cardId": "pol_whisper", "zone": "DISCARD_PILE", "count": 1 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "qc_yunlong",
+      "archetype": "QINGCHENG",
+      "rarity": "COMMON",
+      "cardType": "ATTACK",
+      "comboRole": "CHAINER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "CORRUPT",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "云龙三折",
+        "flavorText": "剑随身转，一招之内三换攻势。",
+        "artOverlayId": "art_qc_yunlong_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "BRANCH_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_CHAINER_TRIGGERED",
+            "ifTrue": [
+              { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 6, "upgraded": 8, "hits": 2 },
+              { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 1, "upgraded": 1 }
+            ],
+            "ifFalse": [
+              { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 6, "upgraded": 8, "hits": 1 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "逆骨三错",
+        "flavorText": "常人肘腕弯不出这种折角，除非先把骨头掰碎。",
+        "artOverlayId": "art_qc_yunlong_eldritch",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "BRANCH_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_CHAINER_TRIGGERED",
+            "ifTrue": [
+              { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 8, "upgraded": 10, "hits": 3 },
+              { "op": "LOSE_HP", "target": "SELF", "base": 2, "upgraded": 2 }
+            ],
+            "ifFalse": [
+              { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 8, "upgraded": 10, "hits": 2 },
+              { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "qc_guiqiao",
+      "archetype": "QINGCHENG",
+      "rarity": "COMMON",
+      "cardType": "ATTACK",
+      "comboRole": "FINISHER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "CORRUPT",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "归鞘斩",
+        "flavorText": "剑归鞘中，余势未歇，正是收势取敌之时。",
+        "artOverlayId": "art_qc_guiqiao_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "CONSUME_RESOURCE_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 9,
+            "upgraded": 12,
+            "resource": "SWORD_INTENT",
+            "perStackBonus": 3,
+            "perStackUpgradedBonus": 4
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_FINISHER_TRIGGERED",
+            "then": [
+              { "op": "GAIN_BLOCK", "target": "SELF", "base": 6, "upgraded": 9 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "合棺斩",
+        "flavorText": "咔嗒一声归鞘的不是剑，是给活人钉死的棺材盖。",
+        "artOverlayId": "art_qc_guiqiao_eldritch",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "CONSUME_RESOURCE_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 12,
+            "upgraded": 16,
+            "resource": "SWORD_INTENT",
+            "perStackBonus": 5,
+            "perStackUpgradedBonus": 5
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_FINISHER_TRIGGERED",
+            "then": [
+              { "op": "GAIN_BLOCK", "target": "SELF", "base": 10, "upgraded": 10 },
+              {
+                "op": "BURN_POLLUTION",
+                "target": "SELF",
+                "base": 0,
+                "upgraded": 0,
+                "zone": "HAND",
+                "cardFilter": ["pol_whisper"],
+                "count": 1,
+                "then": [
+                  { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 8, "upgraded": 8 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "qc_tingfeng",
+      "archetype": "QINGCHENG",
+      "rarity": "COMMON",
+      "cardType": "PARRY",
+      "comboRole": "NONE",
+      "parryStyle": "SOFT",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "CORRUPT",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "青城听风架",
+        "flavorText": "听风辨位，以柔卸刚，青城山门外门守御之法。",
+        "artOverlayId": "art_qc_tingfeng_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "APPLY_PARRY",
+            "target": "SELF",
+            "base": 7,
+            "upgraded": 10,
+            "parryStyle": "SOFT",
+            "parryCounterEffects": [
+              { "op": "GAIN_RESOURCE", "target": "SELF", "base": 2, "upgraded": 2, "resource": "SWORD_INTENT" },
+              { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "骨节逆折架",
+        "flavorText": "把肩膀拧成麻花卸掉千钧巨力，听着清脆，就是有点发麻。",
+        "artOverlayId": "art_qc_tingfeng_eldritch",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "APPLY_PARRY",
+            "target": "SELF",
+            "base": 10,
+            "upgraded": 13,
+            "parryStyle": "SOFT",
+            "counterReflectPercent": 60,
+            "parryCounterEffects": [
+              { "op": "MODIFY_INSIGHT", "target": "SELF", "base": 2, "upgraded": 2 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "qc_jianji",
+      "archetype": "QINGCHENG",
+      "rarity": "COMMON",
+      "cardType": "PARRY",
+      "comboRole": "NONE",
+      "parryStyle": "HARD",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "CORRUPT",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "剑脊格挡",
+        "flavorText": "横剑于脊，以刚克快，守中带震。",
+        "artOverlayId": "art_qc_jianji_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "APPLY_PARRY",
+            "target": "SELF",
+            "base": 6,
+            "upgraded": 9,
+            "parryStyle": "HARD",
+            "parryCounterEffects": [
+              { "op": "DEAL_DAMAGE", "target": "ATTACKER", "base": 4, "upgraded": 6 },
+              { "op": "GAIN_RESOURCE", "target": "SELF", "base": 1, "upgraded": 1, "resource": "SWORD_INTENT" }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "黑墨凝盾",
+        "flavorText": "剑面渗出的粘稠黑汁挡下了连刺，还顺着对方兵刃爬了回去。",
+        "artOverlayId": "art_qc_jianji_eldritch",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "APPLY_PARRY",
+            "target": "SELF",
+            "base": 9,
+            "upgraded": 12,
+            "parryStyle": "HARD",
+            "parryCounterEffects": [
+              { "op": "DEAL_DAMAGE", "target": "ATTACKER", "base": 7, "upgraded": 9, "ignoreBlock": true },
+              { "op": "INJECT_CARD", "target": "SELF", "base": 0, "upgraded": 0, "cardId": "pol_whisper", "zone": "DISCARD_PILE", "count": 1 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_chaidao",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "ATTACK",
+      "comboRole": "CHAINER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "柴刀劈硬木",
+        "flavorText": "给道观劈了三年老槐木练出来的活，丑是丑了点，胜在趁手。",
+        "artOverlayId": "art_sj_chaidao_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "BRANCH_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "TARGET_HAS_BLOCK_OR_DEFEND_INTENT",
+            "ifTrue": [
+              { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 11, "upgraded": 15 },
+              { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 1, "upgraded": 1 }
+            ],
+            "ifFalse": [
+              { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 7, "upgraded": 10 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】顺纹解牛刀",
+        "flavorText": "管你是触手还是骨刺，找准纹理一刀下去，照样是一堆烂柴。",
+        "artOverlayId": "art_sj_chaidao_vermilion",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 9, "upgraded": 13, "ignoreBlock": true, "ignoreBoneArmor": true },
+          { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2 },
+          { "op": "BURN_POLLUTION", "target": "SELF", "base": 0, "upgraded": 0, "zone": "HAND", "cardFilter": ["pol_whisper"], "count": 1 }
+        ]
+      }
+    },
+    {
+      "id": "pol_whisper",
+      "archetype": "NONE",
+      "rarity": "POLLUTION",
+      "cardType": "POLLUTION",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "NONE",
+      "isPollution": true,
+      "unplayable": true,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "呓语",
+        "flavorText": "耳边分不清是风声还是算盘声，越算越乱。",
+        "artOverlayId": "art_pol_whisper",
+        "cost": 0,
+        "effects": []
+      },
+      "altState": null
+    },
+    {
+      "id": "pol_egg",
+      "archetype": "NONE",
+      "rarity": "POLLUTION",
+      "cardType": "POLLUTION",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "NONE",
+      "isPollution": true,
+      "unplayable": true,
+      "exhaustOnPlay": false,
+      "retainInHand": true,
+      "normalState": {
+        "name": "活卵",
+        "flavorText": "掌心微微搏动，像有什么东西正数着日子等破壳。",
+        "artOverlayId": "art_pol_egg",
+        "cost": 0,
+        "effects": []
+      },
+      "altState": null
+    },
+    {
+      "id": "pol_madness",
+      "archetype": "NONE",
+      "rarity": "POLLUTION",
+      "cardType": "POLLUTION",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "NONE",
+      "isPollution": true,
+      "unplayable": true,
+      "exhaustOnPlay": false,
+      "retainInHand": true,
+      "normalState": {
+        "name": "癫狂",
+        "flavorText": "你听见自己在跟空气对账，一条一条，越对越真。",
+        "artOverlayId": "art_pol_madness",
+        "cost": 0,
+        "effects": []
+      },
+      "altState": null
+    }
+  ]
+}

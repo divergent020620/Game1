@@ -1,0 +1,28 @@
+﻿{
+  "$schema": "https://wenjianlu.dev/schemas/enemy.v1.json",
+  "enemies": [
+    {
+      "id": "dummy_qingcheng_puppet",
+      "act": 1,
+      "role": "DUMMY",
+      "baseMaxHp": 45,
+      "baseMaxPosture": 6,
+      "normalName": "青城试剑木桩",
+      "corruptedName": "缝合试剑木桩",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "轻拍", "style": "FAST", "damage": 6, "block": 0 }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "蓄势", "style": "BUFF", "damage": 0, "block": 5 }
+        },
+        {
+          "step": 2,
+          "normal": { "name": "重拍", "style": "HARD", "damage": 8, "block": 0 }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+﻿# .NET build output
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+TestResults/
+
+# Godot generated/imported files
+.godot/
+**/.godot/
+*.tmp

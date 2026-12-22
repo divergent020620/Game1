@@ -1,0 +1,1538 @@
+{
+  "$schema": "https://wenjianlu.dev/schemas/card.v1.json",
+  "starterDeck": [
+    "sj_modao", "sj_modao",
+    "sj_chaidao",
+    "sj_dengzhang", "sj_dengzhang",
+    "sj_ligunli",
+    "sj_anshouyin",
+    "sj_bandashi",
+    "sj_jiadao",
+    "sj_tielv",
+    "sj_chaifang",
+    "sj_zongqingsuan"
+  ],
+  "cards": [
+    {
+      "id": "sj_modao",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "ATTACK",
+      "comboRole": "OPENER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "磨刀霍霍",
+        "flavorText": "收工前蹲在门槛上磨两下柴刀，明儿个还得靠它砍柴讨工钱。",
+        "artOverlayId": "art_sj_modao_ink",
+        "cost": 0,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 4, "upgraded": 7 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "IS_FIRST_CARD_OF_TURN",
+            "then": [
+              { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 },
+              { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】见骨磨锋",
+        "flavorText": "管你是什么妖魔鬼怪，只要长着肉，刀磨快了就能砍得动。",
+        "artOverlayId": "art_sj_modao_vermilion",
+        "cost": 0,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 6, "upgraded": 9 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "IS_FIRST_CARD_OF_TURN",
+            "then": [
+              { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 },
+              { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 3, "upgraded": 3 }
+            ]
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "TARGET_HAS_BONE_ARMOR_OR_DIVINE_STATUS",
+            "then": [
+              { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 1, "upgraded": 1 },
+              { "op": "MODIFY_INSIGHT", "target": "SELF", "base": -2, "upgraded": -2 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_chaidao",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "ATTACK",
+      "comboRole": "CHAINER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "柴刀劈硬木",
+        "flavorText": "给道观劈了三年老槐木练出来的活，丑是丑了点，胜在趁手。",
+        "artOverlayId": "art_sj_chaidao_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "BRANCH_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "TARGET_HAS_BLOCK_OR_DEFEND_INTENT",
+            "ifTrue": [
+              { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 11, "upgraded": 15 },
+              { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 1, "upgraded": 1 }
+            ],
+            "ifFalse": [
+              { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 7, "upgraded": 10 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】顺纹解牛刀",
+        "flavorText": "管你是触手还是骨刺，找准纹理一刀下去，照样是一堆烂柴。",
+        "artOverlayId": "art_sj_chaidao_vermilion",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 9, "upgraded": 13, "ignoreBlock": true, "ignoreBoneArmor": true },
+          { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2 },
+          { "op": "BURN_POLLUTION", "target": "SELF", "base": 0, "upgraded": 0, "zone": "HAND", "cardFilter": ["pol_whisper"], "count": 1 }
+        ]
+      }
+    },
+    {
+      "id": "sj_biandan",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "ATTACK",
+      "comboRole": "CHAINER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "扁担横扫",
+        "flavorText": "一根桑木扁担抡圆了扫过去，挑担的腰力全在这一下里。",
+        "artOverlayId": "art_sj_biandan_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "ALL_ENEMIES", "base": 5, "upgraded": 8 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_CHAINER_TRIGGERED",
+            "then": [
+              { "op": "APPLY_DEBT", "target": "ALL_ENEMIES", "base": 2, "upgraded": 3 },
+              { "op": "GAIN_BLOCK", "target": "SELF", "base": 4, "upgraded": 4 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】一担挑双邪",
+        "flavorText": "别往老子脚边凑，一只虫子也别想白蹭工钱！",
+        "artOverlayId": "art_sj_biandan_vermilion",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "ALL_ENEMIES", "base": 8, "upgraded": 11 },
+          { "op": "BREAK_POSTURE", "target": "ALL_ENEMIES", "base": 1, "upgraded": 1 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_CHAINER_TRIGGERED",
+            "then": [
+              {
+                "op": "DEAL_DAMAGE",
+                "target": "ALL_ENEMIES",
+                "base": 8,
+                "upgraded": 11,
+                "summonOnly": true,
+                "targetFilter": "SUMMON",
+                "note": "对召唤物追加等额伤害，合计双倍"
+              },
+              {
+                "op": "BURN_POLLUTION",
+                "target": "SELF",
+                "base": 0,
+                "upgraded": 0,
+                "zone": "DISCARD_PILE",
+                "cardFilter": ["pol_whisper", "pol_egg", "pol_madness"],
+                "count": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_hangtu",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "PARRY",
+      "comboRole": "OPENER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "夯土扎马",
+        "flavorText": "地基要一杵一杵砸实，马步也要一寸一寸扎稳。",
+        "artOverlayId": "art_sj_hangtu_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "GAIN_BLOCK", "target": "SELF", "base": 7, "upgraded": 10 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "IS_FIRST_CARD_OF_TURN",
+            "then": [
+              {
+                "op": "MODIFY_NEXT_CARD_COST",
+                "target": "SELF",
+                "base": -1,
+                "upgraded": -1,
+                "costDelta": -1,
+                "comboRoleFilter": "CHAINER",
+                "duration": "THIS_TURN"
+              },
+              { "op": "APPLY_DEBT", "target": "RANDOM_ENEMY", "base": 0, "upgraded": 2 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】脚踩实土",
+        "flavorText": "任你天旋地转、满嘴胡话，老子两只草鞋踩在泥地上纹丝不动。",
+        "artOverlayId": "art_sj_hangtu_vermilion",
+        "cost": 1,
+        "effects": [
+          { "op": "GAIN_BLOCK", "target": "SELF", "base": 10, "upgraded": 13 },
+          { "op": "APPLY_STATUS", "target": "SELF", "base": 1, "upgraded": 1, "status": "IMMUNE_COST_FREEZE_TURN" },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "IS_FIRST_CARD_OF_TURN",
+            "then": [
+              {
+                "op": "MODIFY_NEXT_CARD_COST",
+                "target": "SELF",
+                "base": -1,
+                "upgraded": -1,
+                "costDelta": -1,
+                "comboRoleFilter": "CHAINER",
+                "duration": "THIS_TURN"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_qiaomen",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "ATTACK",
+      "comboRole": "OPENER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "敲门催债",
+        "flavorText": "账本拍得门板山响，欠工钱的没一个敢装睡。",
+        "artOverlayId": "art_sj_qiaomen_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 6, "upgraded": 9 },
+          { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "IS_FIRST_CARD_OF_TURN",
+            "then": [
+              { "op": "GRANT_LEDGER_GRUDGE", "target": "SELF", "base": 1, "upgraded": 1 },
+              {
+                "op": "PULL_CARD",
+                "target": "SELF",
+                "base": 1,
+                "upgraded": 1,
+                "zone": "DRAW_PILE",
+                "cardTypeFilter": "SKILL",
+                "count": 1
+              }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】砸匾拆门",
+        "flavorText": "装什么闭关不见客？大门给你卸了，看你还躲哪儿去！",
+        "artOverlayId": "art_sj_qiaomen_vermilion",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 9, "upgraded": 12 },
+          { "op": "BREAK_ALL_BLOCK", "target": "SINGLE_ENEMY", "base": 10, "upgraded": 14 },
+          { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "IS_FIRST_CARD_OF_TURN",
+            "then": [
+              { "op": "GRANT_LEDGER_GRUDGE", "target": "SELF", "base": 2, "upgraded": 2 },
+              {
+                "op": "PULL_CARD",
+                "target": "SELF",
+                "base": 1,
+                "upgraded": 1,
+                "zone": "DRAW_PILE",
+                "cardTypeFilter": "SKILL",
+                "count": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_tiaodan",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "ATTACK",
+      "comboRole": "CHAINER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "挑担压肩",
+        "flavorText": "扁担两头挂着全部家当，肩上越沉，下手越狠。",
+        "artOverlayId": "art_sj_tiaodan_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "DEAL_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 8,
+            "upgraded": 11,
+            "scaleBy": "HAND_COUNT",
+            "scaleFactor": 1,
+            "scaleFactorUpgraded": 1
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_CHAINER_TRIGGERED",
+            "then": [
+              { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 3 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】千斤实沉",
+        "flavorText": "二百斤黑石老子都挑上山了，脑子里这点杂音算个屁分量。",
+        "artOverlayId": "art_sj_tiaodan_vermilion",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "DEAL_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 10,
+            "upgraded": 14,
+            "scaleBy": "POLLUTION_IN_HAND",
+            "scaleFactor": 4,
+            "scaleFactorUpgraded": 4
+          },
+          {
+            "op": "BREAK_POSTURE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "scaleBy": "POLLUTION_IN_HAND",
+            "scaleFactor": 1,
+            "scaleFactorUpgraded": 1
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_CHAINER_TRIGGERED",
+            "then": [
+              { "op": "APPLY_STATUS", "target": "SELF", "base": 1, "upgraded": 1, "status": "RESET_EGG_HATCH_TIMER" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_cuikou",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "SKILL",
+      "comboRole": "CHAINER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "啐口吐沫",
+        "flavorText": "手头没家伙的时候，一口唾沫也算回敬。",
+        "artOverlayId": "art_sj_cuikou_ink",
+        "cost": 0,
+        "playCondition": "COMBO_CHAINER_TRIGGERED",
+        "effects": [
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_CHAINER_TRIGGERED",
+            "then": [
+              {
+                "op": "CLEANSE_SELF_DEBUFF",
+                "target": "SELF",
+                "base": 1,
+                "upgraded": 1,
+                "statusFilter": ["WEAK", "VULNERABLE"],
+                "count": 1
+              },
+              { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 2 },
+              { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】破邪浓痰",
+        "flavorText": "装神弄鬼半天就这？呸！",
+        "artOverlayId": "art_sj_cuikou_vermilion",
+        "cost": 0,
+        "playCondition": "COMBO_CHAINER_TRIGGERED",
+        "effects": [
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_CHAINER_TRIGGERED",
+            "then": [
+              { "op": "CLEANSE_SELF_DEBUFF", "target": "SELF", "base": 99, "upgraded": 99, "cleanseAll": true },
+              { "op": "DRAW_CARDS", "target": "SELF", "base": 2, "upgraded": 2 },
+              {
+                "op": "APPLY_STATUS",
+                "target": "SINGLE_ENEMY",
+                "base": 0,
+                "upgraded": 0,
+                "status": "DIVINE_COUNT",
+                "dispelDivineLayer": 1
+              },
+              { "op": "MODIFY_INSIGHT", "target": "SELF", "base": -4, "upgraded": -4 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_dengzhang",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "SKILL",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "逐笔登账",
+        "flavorText": "哪天干了什么活、欠了多少工钱，一笔一笔都记清楚。",
+        "artOverlayId": "art_sj_dengzhang_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 4, "upgraded": 6 },
+          { "op": "GAIN_BLOCK", "target": "SELF", "base": 5, "upgraded": 7 }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】朱砂红批",
+        "flavorText": "打烂我一件粗布褂子，算二百文；吓唬老子半宿，再加五百文！",
+        "artOverlayId": "art_sj_dengzhang_vermilion",
+        "cost": 1,
+        "effects": [
+          { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 6, "upgraded": 9 },
+          { "op": "GAIN_BLOCK", "target": "SELF", "base": 7, "upgraded": 10 },
+          {
+            "op": "BURN_POLLUTION",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "zone": "HAND",
+            "cardFilter": ["pol_whisper"],
+            "count": 1,
+            "then": [
+              { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 3, "upgraded": 3 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_suanpan",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "ATTACK",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "算盘拍脸",
+        "flavorText": "算盘珠子崩了一地，账可还记在对方脸上。",
+        "artOverlayId": "art_sj_suanpan_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "DEAL_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 4,
+            "upgraded": 6,
+            "scaleBy": "TARGET_DEBT",
+            "scaleDivisor": 2,
+            "scaleFactor": 3,
+            "scaleFactorUpgraded": 4
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】铁珠崩牙",
+        "flavorText": "一笔一划给你拍进肉里，省得你长了十八只眼还装看不见。",
+        "artOverlayId": "art_sj_suanpan_vermilion",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "DEAL_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 6,
+            "upgraded": 8,
+            "ignoreBlock": true,
+            "scaleBy": "TARGET_DEBT",
+            "scaleFactor": 2,
+            "scaleFactorUpgraded": 3
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "TARGET_INTENT_TOXIC",
+            "then": [
+              { "op": "APPLY_STATUS", "target": "SINGLE_ENEMY", "base": 4, "upgraded": 4, "status": "ATTACK_DOWN_THIS_TURN" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_ligunli",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "SKILL",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": true,
+      "retainInHand": false,
+      "normalState": {
+        "name": "利滚利",
+        "flavorText": "今日欠一串钱，明日就得还一串半，账房先生最懂这个理。",
+        "artOverlayId": "art_sj_ligunli_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 0, "upgraded": 3 },
+          { "op": "DOUBLE_DEBT", "target": "SINGLE_ENEMY", "base": 0, "upgraded": 0 }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】九出十三归",
+        "flavorText": "拖一炷香加一分利，拖到天裂星沉，你们祖师爷都赔不起！",
+        "artOverlayId": "art_sj_ligunli_vermilion",
+        "cost": 1,
+        "exhaustOnPlay": false,
+        "effects": [
+          { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 3, "upgraded": 3 },
+          { "op": "DOUBLE_DEBT", "target": "SINGLE_ENEMY", "base": 0, "upgraded": 0 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "TARGET_INTENT_HEAL",
+            "then": [
+              { "op": "APPLY_STATUS", "target": "SINGLE_ENEMY", "base": 1, "upgraded": 1, "status": "CONVERT_HEAL_INTENT_TO_DEBT" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_sifeizhi",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "SKILL",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "撕废纸",
+        "flavorText": "写错的欠条留着也是祸害，撕了换口气再算。",
+        "artOverlayId": "art_sj_sifeizhi_ink",
+        "cost": 0,
+        "effects": [
+          {
+            "op": "DISCARD_CARDS",
+            "target": "SELF",
+            "base": 2,
+            "upgraded": 3,
+            "maxCount": 2,
+            "maxCountUpgraded": 3,
+            "drawPerCard": 1,
+            "gainQiAtLeast": 2,
+            "gainQiAmount": 1
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】焚邪契",
+        "flavorText": "什么狗屁无上真经、天外密语，没盖工钱红印的全是废纸！",
+        "artOverlayId": "art_sj_sifeizhi_vermilion",
+        "cost": 0,
+        "effects": [
+          {
+            "op": "BURN_POLLUTION",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "zone": "HAND",
+            "cardFilter": ["pol_whisper", "pol_egg", "pol_madness"],
+            "count": 0,
+            "gainQiPerCard": 1,
+            "drawPerCard": 1,
+            "ledgerGrudgePerCard": 1,
+            "then": [
+              { "op": "GAIN_QI", "target": "SELF", "base": 1, "upgraded": 1 },
+              { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 },
+              { "op": "GRANT_LEDGER_GRUDGE", "target": "SELF", "base": 1, "upgraded": 1 }
+            ]
+          },
+          { "op": "MODIFY_INSIGHT", "target": "SELF", "base": -3, "upgraded": -3 }
+        ]
+      }
+    },
+    {
+      "id": "sj_anshouyin",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "SKILL",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "按手印",
+        "flavorText": "红泥按下去，白纸黑字就有了凭据，谁也别想赖。",
+        "artOverlayId": "art_sj_anshouyin_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "APPLY_DEBT", "target": "ALL_ENEMIES", "base": 3, "upgraded": 5 },
+          {
+            "op": "APPLY_STATUS",
+            "target": "SELF",
+            "base": 2,
+            "upgraded": 2,
+            "status": "POSTURE_BREAK_DEBT_BONUS_THIS_TURN",
+            "trigger": "ON_POSTURE_BREAK",
+            "debtPerTrigger": 2
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】签字画押",
+        "flavorText": "按了泥印就得认账，别想半道变身赖过去！",
+        "artOverlayId": "art_sj_anshouyin_vermilion",
+        "cost": 1,
+        "effects": [
+          { "op": "APPLY_DEBT", "target": "ALL_ENEMIES", "base": 5, "upgraded": 7 },
+          { "op": "APPLY_STATUS", "target": "ALL_ENEMIES", "base": 1, "upgraded": 1, "status": "INTENT_LOCKED", "duration": 1 },
+          {
+            "op": "APPLY_STATUS",
+            "target": "SELF",
+            "base": 3,
+            "upgraded": 3,
+            "status": "POSTURE_BREAK_DEBT_BONUS_THIS_TURN",
+            "trigger": "ON_POSTURE_BREAK",
+            "debtPerTrigger": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_hanyuan",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "SKILL",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "当众喊冤",
+        "flavorText": "工友们围在道观门口，七嘴八舌把欠薪的烂账全抖落出来。",
+        "artOverlayId": "art_sj_hanyuan_ink",
+        "cost": 2,
+        "upgradedCost": 1,
+        "effects": [
+          { "op": "APPLY_STATUS", "target": "ALL_ENEMIES", "base": 5, "upgraded": 7, "status": "ATTACK_DOWN_THIS_TURN", "duration": 1 },
+          { "op": "APPLY_STATUS", "target": "ALL_ENEMIES", "base": 1, "upgraded": 1, "status": "WEAK", "duration": 1 },
+          { "op": "APPLY_DEBT", "target": "ALL_ENEMIES", "base": 3, "upgraded": 3 }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】破妄大喝",
+        "flavorText": "大伙都来评评理！名门正派拿活人炼丹还赖工钱啦！",
+        "artOverlayId": "art_sj_hanyuan_vermilion",
+        "cost": 2,
+        "upgradedCost": 1,
+        "effects": [
+          { "op": "APPLY_STATUS", "target": "ALL_ENEMIES", "base": 8, "upgraded": 10, "status": "ATTACK_DOWN_THIS_TURN", "duration": 1 },
+          { "op": "BREAK_POSTURE", "target": "ALL_ENEMIES", "base": 2, "upgraded": 2 },
+          { "op": "APPLY_STATUS", "target": "ALL_ENEMIES", "base": 1, "upgraded": 1, "status": "INTERRUPT_CHANT_OR_CHARGE" },
+          { "op": "APPLY_STATUS", "target": "SELF", "base": 1, "upgraded": 1, "status": "NEGATE_POLLUTION_TURN" }
+        ]
+      }
+    },
+    {
+      "id": "sj_lingtou",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "ATTACK",
+      "comboRole": "FINISHER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "结清零头",
+        "flavorText": "大账先记着，零头总得当场结清，不然工友今晚没米下锅。",
+        "artOverlayId": "art_sj_lingtou_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 8, "upgraded": 11 },
+          {
+            "op": "CONSUME_DEBT_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "ratioPercent": 50,
+            "rounding": "CEIL",
+            "perStackBonus": 3,
+            "perStackUpgradedBonus": 4,
+            "healPerStack": 1,
+            "healPerStackUpgraded": 1
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】先收利息",
+        "flavorText": "本金待会再算，先把压惊钱和医药费吐出来！",
+        "artOverlayId": "art_sj_lingtou_vermilion",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 10, "upgraded": 14 },
+          {
+            "op": "CONSUME_DEBT_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "ratioPercent": 50,
+            "rounding": "CEIL",
+            "ignoreBlock": true,
+            "perStackBonus": 4,
+            "perStackUpgradedBonus": 5,
+            "breakPostureEvery": 3,
+            "breakPostureAmount": 1,
+            "healEvery": 3,
+            "healAmount": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_chaifang",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "ATTACK",
+      "comboRole": "FINISHER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "拆房抵债",
+        "flavorText": "没钱还账？那就拆梁卸瓦，一根木头一根木头算清楚。",
+        "artOverlayId": "art_sj_chaifang_ink",
+        "cost": 2,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 14, "upgraded": 18 },
+          { "op": "BREAK_ALL_BLOCK", "target": "SINGLE_ENEMY", "base": 0, "upgraded": 0 },
+          {
+            "op": "CONSUME_DEBT_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "ratioPercent": 100,
+            "perStackBonus": 3,
+            "perStackUpgradedBonus": 4
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_FINISHER_TRIGGERED",
+            "then": [
+              {
+                "op": "CONDITIONAL",
+                "target": "SELF",
+                "base": 0,
+                "upgraded": 0,
+                "condition": "TARGET_KILLED",
+                "then": [
+                  { "op": "GAIN_RESOURCE", "target": "SELF", "base": 15, "upgraded": 15, "resource": "SILVER" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】砸坛毁庙",
+        "flavorText": "没银子？那你们这座祭坛黑石和紫铜药炉，老子全砸了抵账！",
+        "artOverlayId": "art_sj_chaifang_vermilion",
+        "cost": 2,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 18, "upgraded": 24 },
+          { "op": "BREAK_ALL_BLOCK", "target": "SINGLE_ENEMY", "base": 0, "upgraded": 0, "removeBoneArmor": true },
+          {
+            "op": "CONSUME_DEBT_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "ratioPercent": 100,
+            "perStackBonus": 5,
+            "perStackUpgradedBonus": 6,
+            "ignoreBlock": true,
+            "ignoreBoneArmor": true,
+            "trueDamage": true,
+            "breakPosturePerStack": 3,
+            "breakPosturePerStackUpgraded": 4
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "TARGET_KILLED",
+            "then": [
+              { "op": "HEAL", "target": "SELF", "base": 10, "upgraded": 10 },
+              { "op": "MODIFY_INSIGHT", "target": "SELF", "base": -6, "upgraded": -6 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_nuhuo",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "ATTACK",
+      "comboRole": "FINISHER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "老实人的怒火",
+        "flavorText": "老实人不是没脾气，只是把每一笔委屈都攒到了今天。",
+        "artOverlayId": "art_sj_nuhuo_ink",
+        "cost": 2,
+        "effects": [
+          {
+            "op": "DEAL_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 12,
+            "upgraded": 16,
+            "scaleBy": "DAMAGE_TAKEN_COUNT",
+            "scaleFactor": 2,
+            "scaleFactorUpgraded": 3
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_FINISHER_TRIGGERED",
+            "then": [
+              { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 3, "upgraded": 3 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】忍无可忍",
+        "flavorText": "干活时忍你们白眼，讨薪时忍你们装鬼——泥人还有三分土性！",
+        "artOverlayId": "art_sj_nuhuo_vermilion",
+        "cost": 2,
+        "effects": [
+          {
+            "op": "DEAL_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 16,
+            "upgraded": 22,
+            "scaleBy": "DAMAGE_TAKEN_COUNT",
+            "scaleFactor": 3,
+            "scaleFactorUpgraded": 4
+          },
+          {
+            "op": "DEAL_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 0,
+            "upgraded": 0,
+            "scaleBy": "BURNED_POLLUTION_COUNT",
+            "scaleFactor": 3,
+            "scaleFactorUpgraded": 4
+          },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "COMBO_FINISHER_TRIGGERED",
+            "then": [
+              { "op": "APPLY_STATUS", "target": "SELF", "base": 1, "upgraded": 1, "status": "IGNORE_DAMAGE_CAP_THIS_TURN" },
+              {
+                "op": "CONDITIONAL",
+                "target": "SELF",
+                "base": 0,
+                "upgraded": 0,
+                "condition": "STAGGER_BREAK_TRIGGERED",
+                "then": [
+                  { "op": "GAIN_QI", "target": "SELF", "base": 2, "upgraded": 2 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_zongqingsuan",
+      "archetype": "COMMONER",
+      "rarity": "ULTIMATE",
+      "cardType": "ATTACK",
+      "comboRole": "FINISHER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": true,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "血汗总清算",
+        "flavorText": "一年的血汗钱、受过的窝囊气，今日连本带利一次算清！",
+        "artOverlayId": "art_sj_zongqingsuan_ink",
+        "cost": 2,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "ALL_ENEMIES", "base": 16, "upgraded": 22 },
+          {
+            "op": "CONSUME_DEBT_DAMAGE",
+            "target": "ALL_ENEMIES",
+            "base": 0,
+            "upgraded": 0,
+            "ratioPercent": 100,
+            "ignoreBlock": true,
+            "perStackBonus": 5,
+            "perStackUpgradedBonus": 7,
+            "gainQiEvery": 5,
+            "gainQiAmount": 1
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】天道酬勤·连本带利",
+        "flavorText": "每一文钱都是拿命背出来的，天上的神仙也抹不掉这笔账！",
+        "artOverlayId": "art_sj_zongqingsuan_vermilion",
+        "cost": 2,
+        "effects": [
+          {
+            "op": "DEAL_DAMAGE",
+            "target": "ALL_ENEMIES",
+            "base": 24,
+            "upgraded": 32,
+            "ignoreBlock": true,
+            "ignoreBoneArmor": true,
+            "trueDamage": true,
+            "ignoreDamageReduction": true,
+            "ignoreDamageCap": true
+          },
+          {
+            "op": "CONSUME_DEBT_DAMAGE",
+            "target": "ALL_ENEMIES",
+            "base": 0,
+            "upgraded": 0,
+            "ratioPercent": 100,
+            "perStackBonus": 7,
+            "perStackUpgradedBonus": 9,
+            "ignoreBlock": true,
+            "ignoreBoneArmor": true,
+            "trueDamage": true
+          },
+          {
+            "op": "BURN_POLLUTION",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "zone": "HAND",
+            "cardFilter": ["pol_whisper", "pol_egg", "pol_madness"],
+            "count": 5,
+            "burnGroup": "ALL_LIBRARY",
+            "groupMaxCount": 5,
+            "damagePerBurned": 8,
+            "then": [
+              { "op": "DEAL_DAMAGE", "target": "ALL_ENEMIES", "base": 8, "upgraded": 8, "ignoreBlock": true, "ignoreBoneArmor": true, "trueDamage": true }
+            ]
+          },
+          {
+            "op": "BURN_POLLUTION",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "zone": "DRAW_PILE",
+            "cardFilter": ["pol_whisper", "pol_egg", "pol_madness"],
+            "count": 5,
+            "burnGroup": "ALL_LIBRARY",
+            "groupMaxCount": 5,
+            "damagePerBurned": 8,
+            "then": [
+              { "op": "DEAL_DAMAGE", "target": "ALL_ENEMIES", "base": 8, "upgraded": 8, "ignoreBlock": true, "ignoreBoneArmor": true, "trueDamage": true }
+            ]
+          },
+          {
+            "op": "BURN_POLLUTION",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "zone": "DISCARD_PILE",
+            "cardFilter": ["pol_whisper", "pol_egg", "pol_madness"],
+            "count": 5,
+            "burnGroup": "ALL_LIBRARY",
+            "groupMaxCount": 5,
+            "damagePerBurned": 8,
+            "then": [
+              { "op": "DEAL_DAMAGE", "target": "ALL_ENEMIES", "base": 8, "upgraded": 8, "ignoreBlock": true, "ignoreBoneArmor": true, "trueDamage": true }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_dingqiankun",
+      "archetype": "COMMONER",
+      "rarity": "ULTIMATE",
+      "cardType": "ATTACK",
+      "comboRole": "FINISHER",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": true,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "柴刀定乾坤",
+        "flavorText": "不讲招式，不讲道理，把全身力气压进这一记劈砍里。",
+        "artOverlayId": "art_sj_dingqiankun_ink",
+        "cost": 3,
+        "upgradedCost": 2,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 26, "upgraded": 34 },
+          { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 5, "upgraded": 6 },
+          {
+            "op": "CONDITIONAL",
+            "target": "SELF",
+            "base": 0,
+            "upgraded": 0,
+            "condition": "STAGGER_BREAK_TRIGGERED",
+            "then": [
+              { "op": "APPLY_STATUS", "target": "SELF", "base": 2, "upgraded": 2, "status": "NEXT_TURN_GAIN_QI", "duration": 1 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】凡胎斩神刀",
+        "flavorText": "管你长了几只眼、连着哪片星海，挨了这刀都得按斤称重！",
+        "artOverlayId": "art_sj_dingqiankun_vermilion",
+        "cost": 3,
+        "upgradedCost": 2,
+        "effects": [
+          {
+            "op": "DEAL_DAMAGE",
+            "target": "SINGLE_ENEMY",
+            "base": 36,
+            "upgraded": 46,
+            "ignoreBlock": true,
+            "ignoreBoneArmor": true,
+            "trueDamage": true
+          },
+          { "op": "BREAK_POSTURE", "target": "SINGLE_ENEMY", "base": 7, "upgraded": 8 },
+          { "op": "APPLY_STATUS", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 2, "status": "MORTAL_BODY", "duration": 2 },
+          { "op": "MODIFY_INSIGHT", "target": "SELF", "base": -12, "upgraded": -12 }
+        ]
+      }
+    },
+    {
+      "id": "sj_bandashi",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "PARRY",
+      "comboRole": "NONE",
+      "parryStyle": "SOFT",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "巧劲搬大石",
+        "flavorText": "百来斤的石磨不是硬抬，是顺着腰腿的巧劲卸到肩上。",
+        "artOverlayId": "art_sj_bandashi_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "APPLY_PARRY",
+            "target": "SELF",
+            "base": 7,
+            "upgraded": 10,
+            "parryStyle": "SOFT",
+            "parryCounterEffects": [
+              { "op": "APPLY_DEBT", "target": "ATTACKER", "base": 4, "upgraded": 6 },
+              { "op": "BREAK_POSTURE", "target": "ATTACKER", "base": 2, "upgraded": 2 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】挪山卸诡",
+        "flavorText": "百斤石磨都搬过几十趟，你这巴掌也就听着响。",
+        "artOverlayId": "art_sj_bandashi_vermilion",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "APPLY_PARRY",
+            "target": "SELF",
+            "base": 10,
+            "upgraded": 13,
+            "parryStyle": "SOFT",
+            "counterReflectPercent": 50,
+            "parryCounterEffects": [
+              { "op": "APPLY_DEBT", "target": "ATTACKER", "base": 6, "upgraded": 8 },
+              { "op": "APPLY_STATUS", "target": "ATTACKER", "base": 1, "upgraded": 1, "status": "NO_BLOCK_NEXT_TURN" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_jiadao",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "PARRY",
+      "comboRole": "NONE",
+      "parryStyle": "HARD",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "扁担架刀",
+        "flavorText": "扁担横在胸前硬架一刀，震得虎口发麻也不撒手。",
+        "artOverlayId": "art_sj_jiadao_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "APPLY_PARRY",
+            "target": "SELF",
+            "base": 6,
+            "upgraded": 9,
+            "parryStyle": "HARD",
+            "parryCounterEffects": [
+              { "op": "DEAL_DAMAGE", "target": "ATTACKER", "base": 4, "upgraded": 6 },
+              { "op": "APPLY_DEBT", "target": "ATTACKER", "base": 1, "upgraded": 1 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】硬木顶邪",
+        "flavorText": "枣木扁担泡了三年桐油，专打这些细皮嫩肉的花架子。",
+        "artOverlayId": "art_sj_jiadao_vermilion",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "APPLY_PARRY",
+            "target": "SELF",
+            "base": 9,
+            "upgraded": 12,
+            "parryStyle": "HARD",
+            "parryCounterEffects": [
+              { "op": "DEAL_DAMAGE", "target": "ATTACKER", "base": 6, "upgraded": 8, "ignoreBlock": true },
+              { "op": "APPLY_DEBT", "target": "ATTACKER", "base": 2, "upgraded": 2 }
+            ]
+          },
+          { "op": "APPLY_STATUS", "target": "SELF", "base": 1, "upgraded": 1, "status": "IMMUNE_POLLUTION_1T" }
+        ]
+      }
+    },
+    {
+      "id": "sj_culiangbing",
+      "archetype": "COMMONER",
+      "rarity": "COMMON",
+      "cardType": "SKILL",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": false,
+      "retainInHand": false,
+      "normalState": {
+        "name": "垫口粗粮饼",
+        "flavorText": "再累也得垫补一口，肚子里有食，手上才有劲。",
+        "artOverlayId": "art_sj_culiangbing_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "GAIN_BLOCK", "target": "SELF", "base": 5, "upgraded": 8 },
+          { "op": "HEAL", "target": "SELF", "base": 3, "upgraded": 5, "maxTriggersPerCombat": 2 },
+          { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】烟火压惊",
+        "flavorText": "饿着肚子才容易撞邪，咽口热饼子，魂就回肚子里了。",
+        "artOverlayId": "art_sj_culiangbing_vermilion",
+        "cost": 1,
+        "effects": [
+          { "op": "GAIN_BLOCK", "target": "SELF", "base": 8, "upgraded": 11 },
+          { "op": "HEAL", "target": "SELF", "base": 5, "upgraded": 7, "bypassHealLimit": true },
+          { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 },
+          { "op": "MODIFY_INSIGHT", "target": "SELF", "base": -5, "upgraded": -5 }
+        ]
+      }
+    },
+    {
+      "id": "sj_tielv",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "POWER",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": true,
+      "retainInHand": false,
+      "normalState": {
+        "name": "账房铁律",
+        "flavorText": "起手记账，承接催收，账房里的规矩比刀还硬。",
+        "artOverlayId": "art_sj_tielv_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "REGISTER_POWER",
+            "target": "SELF",
+            "base": 2,
+            "upgraded": 3,
+            "powerId": "power_tielv",
+            "powerName": "账房铁律",
+            "trigger": "COMBO_CHAINER_TRIGGERED",
+            "then": [
+              { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 2, "upgraded": 3 },
+              { "op": "GAIN_BLOCK", "target": "SELF", "base": 2, "upgraded": 2 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】童叟无欺",
+        "flavorText": "该给我的少一文不行，该挨的刀少一下也不行。",
+        "artOverlayId": "art_sj_tielv_vermilion",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "REGISTER_POWER",
+            "target": "SELF",
+            "base": 3,
+            "upgraded": 4,
+            "powerId": "power_tielv_awaken",
+            "powerName": "童叟无欺",
+            "trigger": "COMBO_CHAINER_TRIGGERED",
+            "then": [
+              { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 3, "upgraded": 4 },
+              { "op": "APPLY_STATUS", "target": "SELF", "base": 3, "upgraded": 3, "status": "COMMONER_DAMAGE_BONUS_THIS_TURN" }
+            ]
+          },
+          {
+            "op": "REGISTER_POWER",
+            "target": "SELF",
+            "base": 3,
+            "upgraded": 3,
+            "powerId": "power_tielv_awaken_end",
+            "powerName": "童叟无欺·回合末加息",
+            "trigger": "TURN_END_NO_DAMAGE_TAKEN",
+            "then": [
+              { "op": "APPLY_DEBT", "target": "ALL_ENEMIES", "base": 3, "upgraded": 3 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_youyanbujin",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "POWER",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": true,
+      "retainInHand": false,
+      "normalState": {
+        "name": "油盐不进",
+        "flavorText": "好话坏话都当耳旁风，只顾着把脚下的地踩实。",
+        "artOverlayId": "art_sj_youyanbujin_ink",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "REGISTER_POWER",
+            "target": "SELF",
+            "base": 4,
+            "upgraded": 6,
+            "powerId": "power_youyanbujin",
+            "powerName": "油盐不进",
+            "trigger": "TURN_START",
+            "halveInternalInjury": true,
+            "then": [
+              { "op": "GAIN_BLOCK", "target": "SELF", "base": 4, "upgraded": 6 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】死猪不怕开水烫",
+        "flavorText": "连三伏天在荒坟岗砌墙都没怕过，还怕你两句疯话？",
+        "artOverlayId": "art_sj_youyanbujin_vermilion",
+        "cost": 1,
+        "effects": [
+          {
+            "op": "REGISTER_POWER",
+            "target": "SELF",
+            "base": 6,
+            "upgraded": 9,
+            "powerId": "power_youyanbujin_awaken",
+            "powerName": "死猪不怕开水烫",
+            "trigger": "TURN_START",
+            "immuneWhisperEndTurnDamage": true,
+            "then": [
+              { "op": "GAIN_BLOCK", "target": "SELF", "base": 6, "upgraded": 9 }
+            ]
+          },
+          {
+            "op": "REGISTER_POWER",
+            "target": "SELF",
+            "base": 5,
+            "upgraded": 5,
+            "powerId": "power_youyanbujin_awaken_burn",
+            "powerName": "死猪不怕开水烫·焚污",
+            "trigger": "POLLUTION_BURNED",
+            "then": [
+              { "op": "GAIN_BLOCK", "target": "SELF", "base": 5, "upgraded": 5 },
+              { "op": "APPLY_DEBT", "target": "ALL_ENEMIES", "base": 2, "upgraded": 2 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sj_gongyoutongxin",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "cardType": "POWER",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "isPollution": false,
+      "unplayable": false,
+      "exhaustOnPlay": true,
+      "retainInHand": false,
+      "normalState": {
+        "name": "工友同心",
+        "flavorText": "一个工友喊不动东家，一群工友能把门槛踏平。",
+        "artOverlayId": "art_sj_gongyoutongxin_ink",
+        "cost": 2,
+        "upgradedCost": 1,
+        "effects": [
+          {
+            "op": "REGISTER_POWER",
+            "target": "SELF",
+            "base": 3,
+            "upgraded": 3,
+            "powerId": "power_gongyoutongxin",
+            "powerName": "工友同心",
+            "trigger": "COMMON_CARD_PLAYED_THRESHOLD",
+            "threshold": 3,
+            "oncePerTurn": true,
+            "cardRarityFilter": "COMMON",
+            "then": [
+              { "op": "GAIN_QI", "target": "SELF", "base": 1, "upgraded": 1 },
+              { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【去魅】众人拾柴",
+        "flavorText": "大伙留下的家伙事全在我背上，这一趟，我替大家把账要回来。",
+        "artOverlayId": "art_sj_gongyoutongxin_vermilion",
+        "cost": 2,
+        "upgradedCost": 1,
+        "effects": [
+          {
+            "op": "REGISTER_POWER",
+            "target": "SELF",
+            "base": 3,
+            "upgraded": 3,
+            "powerId": "power_gongyoutongxin_awaken",
+            "powerName": "众人拾柴",
+            "trigger": "COMMON_OR_COMMONER_CARD_PLAYED_THRESHOLD",
+            "threshold": 3,
+            "oncePerTurn": false,
+            "cardRarityFilter": "COMMON",
+            "archetypeFilter": "COMMONER",
+            "finisherDamageBonusPerCommonCardInDeck": 2,
+            "then": [
+              { "op": "GAIN_QI", "target": "SELF", "base": 1, "upgraded": 1 },
+              { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 },
+              { "op": "GRANT_LEDGER_GRUDGE", "target": "SELF", "base": 1, "upgraded": 1 }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

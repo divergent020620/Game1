@@ -1,0 +1,881 @@
+{
+  "$schema": "https://wenjianlu.dev/schemas/kungfu.v1.json",
+  "kungfus": [
+    {
+      "id": "kf_tuna",
+      "archetype": "NONE",
+      "rarity": "BASIC",
+      "element": "NONE",
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "normal": {
+        "name": "庄稼把式吐纳",
+        "desc": "干重活前深吸一口气，别岔了腰就行。",
+        "tiers": [
+          {
+            "level": 1,
+            "desc": "每回合回复 3 点真气。",
+            "triggers": [
+              {
+                "event": "ON_TURN_START",
+                "effects": [
+                  { "op": "GAIN_QI", "target": "SELF", "base": 3, "upgraded": 3 }
+                ]
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "breakthrough": { "event": "ON_WIN_WITHOUT_ULTIMATE", "targetCount": 3 },
+            "desc": "每回合回复 3 点真气；每场战斗开局 +4 架势。",
+            "triggers": [
+              {
+                "event": "ON_TURN_START",
+                "effects": [
+                  { "op": "GAIN_QI", "target": "SELF", "base": 3, "upgraded": 3 }
+                ]
+              },
+              {
+                "event": "ON_COMBAT_START",
+                "effects": [
+                  { "op": "GAIN_BLOCK", "target": "SELF", "base": 4, "upgraded": 4 }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【凡心定锚】喘匀这口气",
+        "desc": "拒绝黑化：每次获取的窥真值减半；回合末若手中仅剩 1 张【呓语】，自动无视其掉血惩罚。",
+        "triggers": [
+          {
+            "event": "ON_INSIGHT_CHANGED",
+            "effects": [
+              {
+                "op": "MODIFY_INSIGHT_GAIN_PERCENT",
+                "target": "SELF",
+                "base": 50,
+                "upgraded": 50,
+                "ratioPercent": 50
+              }
+            ]
+          },
+          {
+            "event": "ON_TURN_END",
+            "effects": [
+              {
+                "op": "PREVENT_WHISPER_TURN_END_DAMAGE",
+                "target": "SELF",
+                "base": 1,
+                "upgraded": 1,
+                "condition": "SOLE_WHISPER_IN_HAND"
+              }
+            ]
+          }
+        ]
+      },
+      "subSlotModifier": {
+        "scalePercent": 50,
+        "desc": "辅修时每回合回复 1 点真气，2 重开局架势 +2。"
+      },
+      "respecInheritance": {
+        "minLevelRequired": 2,
+        "traitId": "trait_commoner_sinew",
+        "name": "市井筋骨",
+        "desc": "每场战斗免疫首次污染伤害。",
+        "effects": [
+          {
+            "event": "ON_POLLUTION_DAMAGE",
+            "op": "IMMUNE_DAMAGE",
+            "target": "SELF",
+            "base": 1,
+            "upgraded": 1,
+            "filterTag": "POLLUTION",
+            "maxTriggersPerCombat": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "kf_songtao",
+      "archetype": "QINGCHENG",
+      "rarity": "RARE",
+      "element": "YANG",
+      "corruptionBehavior": "CORRUPT",
+      "normal": {
+        "name": "松涛剑诀",
+        "desc": "听闻松涛，剑意自生。",
+        "tiers": [
+          {
+            "level": 1,
+            "desc": "每场战斗首回合额外抽 1 张【起手】牌，且开局自带 1 层「剑意」。",
+            "triggers": [
+              {
+                "event": "ON_COMBAT_FIRST_TURN_START",
+                "effects": [
+                  {
+                    "op": "DRAW_CARDS",
+                    "target": "SELF",
+                    "base": 1,
+                    "upgraded": 1,
+                    "filterTag": "OPENER"
+                  }
+                ]
+              },
+              {
+                "event": "ON_COMBAT_START",
+                "effects": [
+                  {
+                    "op": "GAIN_RESOURCE",
+                    "target": "SELF",
+                    "base": 1,
+                    "upgraded": 1,
+                    "resource": "SWORD_INTENT"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "breakthrough": { "event": "ON_FINISHER_KILL", "targetCount": 6 },
+            "desc": "每场战斗首回合额外抽 1 张【起手】牌且开局自带 1 层「剑意」；每当你触发【收势】，下回合开局保留 1 层「剑意」。",
+            "triggers": [
+              {
+                "event": "ON_COMBAT_FIRST_TURN_START",
+                "effects": [
+                  {
+                    "op": "DRAW_CARDS",
+                    "target": "SELF",
+                    "base": 1,
+                    "upgraded": 1,
+                    "filterTag": "OPENER"
+                  }
+                ]
+              },
+              {
+                "event": "ON_COMBAT_START",
+                "effects": [
+                  {
+                    "op": "GAIN_RESOURCE",
+                    "target": "SELF",
+                    "base": 1,
+                    "upgraded": 1,
+                    "resource": "SWORD_INTENT"
+                  }
+                ]
+              },
+              {
+                "event": "ON_TURN_START",
+                "effects": [
+                  {
+                    "op": "GAIN_RESOURCE",
+                    "target": "SELF",
+                    "base": 1,
+                    "upgraded": 1,
+                    "resource": "SWORD_INTENT",
+                    "condition": "FINISHER_PLAYED_LAST_TURN"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "松髓蚀骨诀",
+        "desc": "每回合首张【起手】与首张【收势】各多削减 1 点定力；每回合开始若手中无【呓语】，窥真 +2。",
+        "triggers": [
+          {
+            "event": "ON_OPENER_PLAYED_FIRST",
+            "effects": [
+              {
+                "op": "BREAK_POSTURE",
+                "target": "SINGLE_ENEMY",
+                "base": 1,
+                "upgraded": 1
+              }
+            ]
+          },
+          {
+            "event": "ON_FINISHER_PLAYED_FIRST",
+            "effects": [
+              {
+                "op": "BREAK_POSTURE",
+                "target": "SINGLE_ENEMY",
+                "base": 1,
+                "upgraded": 1
+              }
+            ]
+          },
+          {
+            "event": "ON_TURN_START",
+            "effects": [
+              {
+                "op": "MODIFY_INSIGHT",
+                "target": "SELF",
+                "base": 2,
+                "upgraded": 2,
+                "condition": "NO_POLLUTION_IN_HAND"
+              }
+            ]
+          }
+        ]
+      },
+      "subSlotModifier": {
+        "scalePercent": 50,
+        "desc": "辅修时每 2 回合首回合额外抽 1 张【起手】牌，开局剑意获取减半。"
+      },
+      "respecInheritance": {
+        "minLevelRequired": 2,
+        "traitId": "trait_brittle_sword",
+        "name": "脆骨急剑",
+        "desc": "每战首回合真气 +1，自身最大生命永久 -5。",
+        "effects": [
+          {
+            "event": "ON_COMBAT_FIRST_TURN_START",
+            "op": "GAIN_QI",
+            "target": "SELF",
+            "base": 1,
+            "upgraded": 1
+          },
+          {
+            "event": "ON_ACQUIRE_PERMANENT",
+            "op": "MODIFY_MAX_HP",
+            "target": "SELF",
+            "base": -5,
+            "upgraded": -5
+          }
+        ]
+      }
+    },
+    {
+      "id": "kf_zixia",
+      "archetype": "QINGCHENG",
+      "rarity": "EPIC",
+      "element": "YANG",
+      "corruptionBehavior": "CORRUPT",
+      "normal": {
+        "name": "青城紫霞功",
+        "desc": "引晨曦紫气入丹田，剑走轻灵，生生不息。",
+        "tiers": [
+          {
+            "level": 1,
+            "desc": "每回合首张【起手】牌额外抽 1 张牌。",
+            "triggers": [
+              {
+                "event": "ON_OPENER_PLAYED_FIRST",
+                "effects": [
+                  { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 }
+                ]
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "breakthrough": { "event": "ON_THREE_STAGE_COMBO", "targetCount": 15 },
+            "desc": "每回合首张【起手】牌额外抽 1 张牌，且费用 -1。",
+            "triggers": [
+              {
+                "event": "ON_TURN_START",
+                "effects": [
+                  {
+                    "op": "MODIFY_NEXT_CARD_COST",
+                    "target": "SELF",
+                    "base": -1,
+                    "upgraded": -1,
+                    "costDelta": -1,
+                    "filterTag": "OPENER"
+                  }
+                ]
+              },
+              {
+                "event": "ON_OPENER_PLAYED_FIRST",
+                "effects": [
+                  { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "星彩食髓法",
+        "desc": "每回合真气回复 +1，所有【起手】牌额外给 1 层「剑意」；代价：每回合开始往抽牌堆塞 1 张【呓语】。",
+        "triggers": [
+          {
+            "event": "ON_TURN_START",
+            "effects": [
+              { "op": "GAIN_QI", "target": "SELF", "base": 1, "upgraded": 1 }
+            ]
+          },
+          {
+            "event": "ON_OPENER_PLAYED",
+            "effects": [
+              {
+                "op": "GAIN_RESOURCE",
+                "target": "SELF",
+                "base": 1,
+                "upgraded": 1,
+                "resource": "SWORD_INTENT",
+                "filterTag": "OPENER"
+              }
+            ]
+          },
+          {
+            "event": "ON_TURN_START",
+            "effects": [
+              {
+                "op": "INJECT_CARD",
+                "target": "SELF",
+                "base": 0,
+                "upgraded": 0,
+                "cardId": "pol_whisper",
+                "zone": "DRAW_PILE",
+                "count": 1
+              }
+            ]
+          }
+        ]
+      },
+      "subSlotModifier": {
+        "scalePercent": 50,
+        "desc": "辅修时每 2 回合首次【起手】抽 1 张牌。"
+      },
+      "respecInheritance": {
+        "minLevelRequired": 2,
+        "traitId": "trait_star_arm",
+        "name": "星斑左臂",
+        "desc": "每回合首张攻击牌伤害 +3，最大生命永久 -6。",
+        "effects": [
+          {
+            "event": "ON_FIRST_ATTACK_EACH_TURN",
+            "op": "ADD_DAMAGE",
+            "target": "SELF",
+            "base": 3,
+            "upgraded": 3
+          },
+          {
+            "event": "ON_ACQUIRE_PERMANENT",
+            "op": "MODIFY_MAX_HP",
+            "target": "SELF",
+            "base": -6,
+            "upgraded": -6
+          }
+        ]
+      }
+    },
+    {
+      "id": "kf_wangqing",
+      "archetype": "QINGCHENG",
+      "rarity": "LEGENDARY",
+      "element": "YANG",
+      "corruptionBehavior": "CORRUPT",
+      "normal": {
+        "name": "太上忘情剑典",
+        "desc": "忘情者，剑意自纯。",
+        "tiers": [
+          {
+            "level": 1,
+            "desc": "你的【收势】牌消耗「剑意」时，每层额外增伤由 +3 提升至 +5。",
+            "triggers": [
+              {
+                "event": "ON_COMBAT_START",
+                "effects": [
+                  {
+                    "op": "MODIFY_FINISHER_INTENT_BONUS",
+                    "target": "SELF",
+                    "base": 5,
+                    "upgraded": 5,
+                    "resource": "SWORD_INTENT"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "breakthrough": { "event": "ON_FINISHER_PLAYED_SAME_TURN", "targetCount": 2 },
+            "desc": "你的【收势】牌消耗「剑意」时每层额外增伤 +5；触发「门户大开」时立刻获得 3 层「剑意」。",
+            "triggers": [
+              {
+                "event": "ON_COMBAT_START",
+                "effects": [
+                  {
+                    "op": "MODIFY_FINISHER_INTENT_BONUS",
+                    "target": "SELF",
+                    "base": 5,
+                    "upgraded": 5,
+                    "resource": "SWORD_INTENT"
+                  }
+                ]
+              },
+              {
+                "event": "ON_STAGGER_BREAK",
+                "effects": [
+                  {
+                    "op": "GAIN_RESOURCE",
+                    "target": "SELF",
+                    "base": 3,
+                    "upgraded": 3,
+                    "resource": "SWORD_INTENT"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "无名剑冢录",
+        "desc": "你的【呓语】不再在回合末扣血，且手中每滞留 1 张污染牌视作额外拥有 2 层「剑意」；代价：每打出 1 张攻击牌窥真 +1，且无法获得普通架势以外的回血。",
+        "triggers": [
+          {
+            "event": "ON_TURN_END",
+            "effects": [
+              {
+                "op": "PREVENT_POLLUTION_TURN_END_DAMAGE",
+                "target": "SELF",
+                "base": 1,
+                "upgraded": 1
+              }
+            ]
+          },
+          {
+            "event": "ON_RESOURCE_CALCULATION",
+            "effects": [
+              {
+                "op": "ADD_SCALING_RESOURCE",
+                "target": "SELF",
+                "base": 2,
+                "upgraded": 2,
+                "resource": "SWORD_INTENT",
+                "scaleBy": "POLLUTION_IN_HAND",
+                "scaleFactor": 2,
+                "scaleUpgradedFactor": 2
+              }
+            ]
+          },
+          {
+            "event": "ON_ATTACK_PLAYED",
+            "effects": [
+              { "op": "MODIFY_INSIGHT", "target": "SELF", "base": 1, "upgraded": 1 }
+            ]
+          },
+          {
+            "event": "ON_HEAL_REQUESTED",
+            "effects": [
+              {
+                "op": "RESTRICT_HEAL",
+                "target": "SELF",
+                "base": 0,
+                "upgraded": 0,
+                "filterTag": "BLOCK_ONLY"
+              }
+            ]
+          }
+        ]
+      },
+      "subSlotModifier": {
+        "scalePercent": 50,
+        "desc": "辅修时【收势】消耗「剑意」的每层额外增伤由 +3 提升至 +4。"
+      },
+      "respecInheritance": {
+        "minLevelRequired": 2,
+        "traitId": "trait_sword_tinnitus",
+        "name": "剑鸣耳疾",
+        "desc": "所有【收势】基础伤害 +6，每战开局强制塞入 1 张【呓语】。",
+        "effects": [
+          {
+            "event": "ON_COMBAT_START",
+            "op": "ADD_DAMAGE",
+            "target": "SELF",
+            "base": 6,
+            "upgraded": 6,
+            "filterTag": "FINISHER"
+          },
+          {
+            "event": "ON_COMBAT_START",
+            "op": "INJECT_CARD",
+            "target": "SELF",
+            "base": 1,
+            "upgraded": 1,
+            "cardId": "pol_whisper",
+            "zone": "DRAW_PILE",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "kf_jiaofu",
+      "archetype": "COMMONER",
+      "rarity": "RARE",
+      "element": "NONE",
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "normal": {
+        "name": "脚夫行气诀",
+        "desc": "挑起百斤担子，气沉脚底，一步一个印。",
+        "tiers": [
+          {
+            "level": 1,
+            "desc": "每场战斗首回合获得 6 点架势，并给随机敌人施加 3 层「欠账」。",
+            "triggers": [
+              {
+                "event": "ON_COMBAT_FIRST_TURN_START",
+                "effects": [
+                  { "op": "GAIN_BLOCK", "target": "SELF", "base": 6, "upgraded": 6 },
+                  { "op": "APPLY_DEBT", "target": "RANDOM_ENEMY", "base": 3, "upgraded": 3 }
+                ]
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "breakthrough": { "event": "ON_PARRY_TRIGGERED", "targetCount": 6 },
+            "desc": "每场战斗首回合获得 6 点架势并施加 3 层「欠账」；每当你触发柔破刚或刚破快，立刻给目标追加 3 层「欠账」。",
+            "triggers": [
+              {
+                "event": "ON_COMBAT_FIRST_TURN_START",
+                "effects": [
+                  { "op": "GAIN_BLOCK", "target": "SELF", "base": 6, "upgraded": 6 },
+                  { "op": "APPLY_DEBT", "target": "RANDOM_ENEMY", "base": 3, "upgraded": 3 }
+                ]
+              },
+              {
+                "event": "ON_SOFT_BREAKS_HARD",
+                "effects": [
+                  { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 3, "upgraded": 3 }
+                ]
+              },
+              {
+                "event": "ON_HARD_BREAKS_FAST",
+                "effects": [
+                  { "op": "APPLY_DEBT", "target": "SINGLE_ENEMY", "base": 3, "upgraded": 3 }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【凡心定锚】铁肩担道",
+        "desc": "每回合首次有敌人试图向你牌库塞入污染牌时，直接将其抵消，改为给全体敌人挂 3 层「欠账」。",
+        "triggers": [
+          {
+            "event": "ON_ENEMY_INJECT_POLLUTION_FIRST_EACH_TURN",
+            "effects": [
+              {
+                "op": "NEGATE_POLLUTION_INJECT",
+                "target": "SELF",
+                "base": 1,
+                "upgraded": 1
+              },
+              { "op": "APPLY_DEBT", "target": "ALL_ENEMIES", "base": 3, "upgraded": 3 }
+            ]
+          }
+        ]
+      },
+      "subSlotModifier": {
+        "scalePercent": 50,
+        "desc": "辅修时首回合获得 3 点架势并施加 2 层「欠账」。"
+      },
+      "respecInheritance": {
+        "minLevelRequired": 2,
+        "traitId": "trait_iron_feet",
+        "name": "铁打脚板",
+        "desc": "每战首回合多抽 1 张牌，免疫首回合一切减益状态。",
+        "effects": [
+          {
+            "event": "ON_COMBAT_FIRST_TURN_START",
+            "op": "DRAW_CARDS",
+            "target": "SELF",
+            "base": 1,
+            "upgraded": 1
+          },
+          {
+            "event": "ON_COMBAT_FIRST_TURN_START",
+            "op": "IMMUNE_DEBUFF",
+            "target": "SELF",
+            "base": 1,
+            "upgraded": 1,
+            "filterTag": "FIRST_TURN"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kf_suanpan",
+      "archetype": "COMMONER",
+      "rarity": "EPIC",
+      "element": "NONE",
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "normal": {
+        "name": "算盘心法·斤斤计较",
+        "desc": "一文钱也要算清楚，欠的账更得算清楚。",
+        "tiers": [
+          {
+            "level": 1,
+            "desc": "你每次施加「欠账」时层数额外 +1；若敌人回合末身上仍有架势，其「欠账」再 +2（强效加息）。",
+            "triggers": [
+              {
+                "event": "ON_DEBT_APPLIED",
+                "effects": [
+                  {
+                    "op": "MODIFY_DEBT_APPLIED",
+                    "target": "SELF",
+                    "base": 1,
+                    "upgraded": 1
+                  }
+                ]
+              },
+              {
+                "event": "ON_ENEMY_TURN_END",
+                "effects": [
+                  {
+                    "op": "MODIFY_DEBT_INTEREST",
+                    "target": "SINGLE_ENEMY",
+                    "base": 2,
+                    "upgraded": 2,
+                    "condition": "TARGET_HAS_BLOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "breakthrough": { "event": "ON_DEBT_APPLIED_TOTAL", "targetCount": 30 },
+            "desc": "施加「欠账」额外 +1 层且敌人回合末有架势时再 +2 层；用【收势】结算「欠账」后，保留 30% 层数（向上取整）不再清零。",
+            "triggers": [
+              {
+                "event": "ON_DEBT_APPLIED",
+                "effects": [
+                  {
+                    "op": "MODIFY_DEBT_APPLIED",
+                    "target": "SELF",
+                    "base": 1,
+                    "upgraded": 1
+                  }
+                ]
+              },
+              {
+                "event": "ON_ENEMY_TURN_END",
+                "effects": [
+                  {
+                    "op": "MODIFY_DEBT_INTEREST",
+                    "target": "SINGLE_ENEMY",
+                    "base": 2,
+                    "upgraded": 2,
+                    "condition": "TARGET_HAS_BLOCK"
+                  }
+                ]
+              },
+              {
+                "event": "ON_COMBAT_START",
+                "effects": [
+                  {
+                    "op": "MODIFY_DEBT_RETAIN_PERCENT",
+                    "target": "SELF",
+                    "base": 30,
+                    "upgraded": 30,
+                    "ratioPercent": 30
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【凡心定锚】铁算平魔录",
+        "desc": "每当你焚毁 1 张污染牌，给全体敌人挂 4 层「欠账」；目标每有 5 层「欠账」，对你造成的伤害降低 10%（上限 40%）。",
+        "triggers": [
+          {
+            "event": "ON_POLLUTION_BURNED",
+            "effects": [
+              { "op": "APPLY_DEBT", "target": "ALL_ENEMIES", "base": 4, "upgraded": 4 }
+            ]
+          },
+          {
+            "event": "ON_COMBAT_START",
+            "effects": [
+              {
+                "op": "MODIFY_ENEMY_DAMAGE_PER_DEBT",
+                "target": "SELF",
+                "base": 10,
+                "upgraded": 10,
+                "count": 5,
+                "ratioPercent": 40
+              }
+            ]
+          }
+        ]
+      },
+      "subSlotModifier": {
+        "scalePercent": 50,
+        "desc": "辅修时施加「欠账」额外层数减半，回合末强效加息降为 +1 层。"
+      },
+      "respecInheritance": {
+        "minLevelRequired": 2,
+        "traitId": "trait_sharp_abacus",
+        "name": "精打细算",
+        "desc": "战后银两 +20，每战开局给随机敌人挂 4 层「欠账」。",
+        "effects": [
+          {
+            "event": "ON_COMBAT_END",
+            "op": "MODIFY_GOLD",
+            "target": "SELF",
+            "base": 20,
+            "upgraded": 20
+          },
+          {
+            "event": "ON_COMBAT_START",
+            "op": "APPLY_DEBT",
+            "target": "RANDOM_ENEMY",
+            "base": 4,
+            "upgraded": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "kf_yanhuo",
+      "archetype": "COMMONER",
+      "rarity": "LEGENDARY",
+      "element": "NONE",
+      "corruptionBehavior": "AWAKEN_PURIFY",
+      "normal": {
+        "name": "人间烟火经",
+        "desc": "灶膛里的火、屋顶上的烟，比什么神功都实在。",
+        "tiers": [
+          {
+            "level": 1,
+            "desc": "牌库中所有普通品质牌与市井牌的基础伤害和架势 +3；每次发动「工钱账本」立刻回复 1 点真气并抽 1 张牌。",
+            "triggers": [
+              {
+                "event": "ON_COMBAT_START",
+                "effects": [
+                  {
+                    "op": "MODIFY_CARD_BASE_STATS",
+                    "target": "SELF",
+                    "base": 3,
+                    "upgraded": 3,
+                    "filterTag": "COMMON_OR_COMMONER"
+                  }
+                ]
+              },
+              {
+                "event": "ON_LEDGER_TRIGGERED",
+                "effects": [
+                  { "op": "GAIN_QI", "target": "SELF", "base": 1, "upgraded": 1 },
+                  { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 }
+                ]
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "breakthrough": { "event": "ON_ELITE_OR_BOSS_POLLUTION_BURNED", "targetCount": 10 },
+            "desc": "普通与市井牌基础伤害和架势 +3，发动「工钱账本」回复 1 真气并抽 1 牌；打空定力触发「门户大开」时，自动免费触发 1 次【核对账目】且不消耗怨念。",
+            "triggers": [
+              {
+                "event": "ON_COMBAT_START",
+                "effects": [
+                  {
+                    "op": "MODIFY_CARD_BASE_STATS",
+                    "target": "SELF",
+                    "base": 3,
+                    "upgraded": 3,
+                    "filterTag": "COMMON_OR_COMMONER"
+                  }
+                ]
+              },
+              {
+                "event": "ON_LEDGER_TRIGGERED",
+                "effects": [
+                  { "op": "GAIN_QI", "target": "SELF", "base": 1, "upgraded": 1 },
+                  { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 1 }
+                ]
+              },
+              {
+                "event": "ON_STAGGER_BREAK",
+                "effects": [
+                  {
+                    "op": "TRIGGER_LEDGER_AUDIT",
+                    "target": "SELF",
+                    "base": 1,
+                    "upgraded": 1,
+                    "costDelta": 0,
+                    "condition": "FREE_NO_GRUDGE"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "altState": {
+        "name": "【凡心定锚】万法归凡·烟火真身",
+        "desc": "一旦本局曾经触及 60 窥真，所有市井牌本局永久锁死在【去魅觉醒】状态；回合末若你手中无污染牌，全体敌人承受等同于其「欠账」层数的真实伤害。",
+        "triggers": [
+          {
+            "event": "ON_COMBAT_START",
+            "effects": [
+              {
+                "op": "LOCK_AWAKEN_STATE",
+                "target": "SELF",
+                "base": 1,
+                "upgraded": 1,
+                "condition": "INSIGHT_REACHED_60_ONCE"
+              }
+            ]
+          },
+          {
+            "event": "ON_TURN_END",
+            "effects": [
+              {
+                "op": "DEAL_DAMAGE",
+                "target": "ALL_ENEMIES",
+                "base": 0,
+                "upgraded": 0,
+                "condition": "NO_POLLUTION_IN_HAND",
+                "ignoreBlock": true,
+                "includeBoneArmor": true,
+                "scaleBy": "TARGET_DEBT",
+                "scaleFactor": 1,
+                "scaleUpgradedFactor": 1
+              }
+            ]
+          }
+        ]
+      },
+      "subSlotModifier": {
+        "scalePercent": 50,
+        "desc": "辅修时普通与市井牌基础伤害和架势 +1（效果减半）。"
+      },
+      "respecInheritance": {
+        "minLevelRequired": 2,
+        "traitId": "trait_untainted_mortal",
+        "name": "红尘不染",
+        "desc": "每回合结束自动窥真 -2，最大生命永久 +15。",
+        "effects": [
+          {
+            "event": "ON_TURN_END",
+            "op": "MODIFY_INSIGHT",
+            "target": "SELF",
+            "base": -2,
+            "upgraded": -2
+          },
+          {
+            "event": "ON_ACQUIRE_PERMANENT",
+            "op": "MODIFY_MAX_HP",
+            "target": "SELF",
+            "base": 15,
+            "upgraded": 15
+          }
+        ]
+      }
+    }
+  ]
+}

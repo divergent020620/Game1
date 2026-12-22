@@ -1,0 +1,25 @@
+schema: spec-driven
+
+context: |
+  Language: zh-CN
+  Engine: Godot 4.x (C# / .NET)，无头战斗核心作为独立纯 C# 类库与 Godot 节点层解耦。
+  All artifacts must be written in zh-CN.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Project: 《问剑录》 — 克苏鲁武侠讨薪题材 Roguelike 爬塔卡牌游戏。
+  Source of truth for design: 根目录 `武侠卡牌策划案.md`。
+
+  Architecture & Engineering Constraints:
+  - 四层解耦架构：Data Layer（JSON 静态表 + RunState/MetaSave + 独立 RNG 种子流）→ Headless Core（无头战斗内核，严禁引用引擎渲染或 UI 节点）→ Domain Systems（事件总线解耦的六大玩法子系统：三段连招、定力破招、窥真双态、内功突破与散功、工钱账本、Boss AI 状态机）→ Presentation Layer（消费 CombatEvent 队列逐帧演出）。
+  - 数据驱动与确定性：卡牌/内功/敌人/奇遇全量配置化，MapRng / DeckRng / AiRng 分离，相同种子 100% 复现战斗。
+  - 美术与演出红线：双态卡牌采用“单张水墨基础插画 + Shader 驱动窥真异变层”，不重复绘制双套全量立绘；三段连招（起手→承接→收势）必须在手牌 UI 上提供清晰视觉语法反馈。
+  - 存档红线：局内存档采用战斗开局前 / 离开地图节点的节点快照（`run_state.json`），不做回合内细粒度动作队列序列化。
+skillsScope: project
+
+rules:
+  proposal:
+    - 明确引用 `武侠卡牌策划案.md` 中对应的模块或里程碑，并界定本期 Out of Scope。
+  design:
+    - 涉及战斗或玩法逻辑时，必须明确 Headless Core 与 Presentation Layer 的边界及 CombatEvent 契约。
+  tasks:
+    - 无头核心逻辑任务需包含可自动化的单元测试或确定性模拟验证项。

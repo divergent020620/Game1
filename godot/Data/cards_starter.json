@@ -1,0 +1,91 @@
+﻿{
+  "$schema": "https://wenjianlu.dev/schemas/card.v1.json",
+  "starterDeck": [
+    "base_strike", "base_strike", "base_strike", "base_strike",
+    "base_defend", "base_defend", "base_defend", "base_defend",
+    "base_lunge",
+    "base_breathe"
+  ],
+  "cards": [
+    {
+      "id": "base_strike",
+      "archetype": "NONE",
+      "rarity": "BASIC",
+      "cardType": "ATTACK",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "NONE",
+      "normalState": {
+        "name": "粗浅拳脚",
+        "flavorText": "无名之辈练熟的几招拳脚，朴实无华。",
+        "artOverlayId": "art_base_strike_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 5, "upgraded": 8 }
+        ]
+      },
+      "altState": null
+    },
+    {
+      "id": "base_defend",
+      "archetype": "NONE",
+      "rarity": "BASIC",
+      "cardType": "PARRY",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "NONE",
+      "normalState": {
+        "name": "胡乱招架",
+        "flavorText": "手忙脚乱举起手中兵器，勉强挡住来势。",
+        "artOverlayId": "art_base_defend_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "GAIN_BLOCK", "target": "SELF", "base": 4, "upgraded": 7 }
+        ]
+      },
+      "altState": null
+    },
+    {
+      "id": "base_lunge",
+      "archetype": "NONE",
+      "rarity": "BASIC",
+      "cardType": "ATTACK",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "NONE",
+      "normalState": {
+        "name": "猛扑",
+        "flavorText": "趁敌人露出空当，猛地扑上去出招。",
+        "artOverlayId": "art_base_lunge_ink",
+        "cost": 1,
+        "effects": [
+          { "op": "DEAL_DAMAGE", "target": "SINGLE_ENEMY", "base": 7, "upgraded": 10 }
+        ]
+      },
+      "altState": null
+    },
+    {
+      "id": "base_breathe",
+      "archetype": "NONE",
+      "rarity": "BASIC",
+      "cardType": "SKILL",
+      "comboRole": "NONE",
+      "parryStyle": "NONE",
+      "canSlotAsUltimate": false,
+      "corruptionBehavior": "NONE",
+      "normalState": {
+        "name": "深呼吸",
+        "flavorText": "平复气息，趁隙观察战局。",
+        "artOverlayId": "art_base_breathe_ink",
+        "cost": 0,
+        "effects": [
+          { "op": "DRAW_CARDS", "target": "SELF", "base": 1, "upgraded": 2 }
+        ]
+      },
+      "altState": null
+    }
+  ]
+}
