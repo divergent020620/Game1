@@ -15,12 +15,52 @@ public partial class PlayerStageControl : PanelContainer
     private Label? _hpLabel;
     private Label? _statusLabel;
     private Label? _kungFuLabel;
+    private float _idleTime;
+    private Tween? _actionTween;
 
     public string DisplayedKungFuText => _kungFuLabel?.Text ?? string.Empty;
 
     public override void _Ready()
     {
         EnsureStructure();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (DisplayServer.GetName() == "headless" || _portraitRect is null) return;
+        _idleTime += (float)delta;
+        _portraitRect.PivotOffset = new Vector2(_portraitRect.Size.X * 0.5f, _portraitRect.Size.Y);
+        float breath = Mathf.Sin(_idleTime * 2.1f);
+        _portraitRect.Scale = new Vector2(1f - breath * 0.01f, 1f + breath * 0.022f);
+    }
+
+    public void PlayAttackLunge(bool fastMode)
+    {
+        if (DisplayServer.GetName() == "headless" || _portraitRect is null || !IsInsideTree()) return;
+        float tIn = fastMode ? 0.05f : 0.09f;
+        float tOut = fastMode ? 0.08f : 0.14f;
+        _actionTween?.Kill();
+        _actionTween = CreateTween();
+        _actionTween.TweenProperty(_portraitRect, "position:x", 34f, tIn).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        _actionTween.TweenProperty(_portraitRect, "position:x", 0f, tOut).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.InOut);
+    }
+
+    public void PlayHitReaction(bool blocked, bool fastMode)
+    {
+        if (DisplayServer.GetName() == "headless" || _portraitRect is null || !IsInsideTree()) return;
+        float step = fastMode ? 0.03f : 0.05f;
+        Color flash = blocked ? new Color("5ce1d6") : new Color("ff5c5c");
+        _actionTween?.Kill();
+        _actionTween = CreateTween();
+        _actionTween.TweenProperty(_portraitRect, "modulate", flash, step);
+        if (!blocked)
+        {
+            _actionTween.Parallel().TweenProperty(_portraitRect, "position:x", -14f, step);
+            _actionTween.TweenProperty(_portraitRect, "position:x", 10f, step);
+            _actionTween.TweenProperty(_portraitRect, "position:x", -5f, step);
+            _actionTween.TweenProperty(_portraitRect, "position:x", 0f, step);
+        }
+        _actionTween.TweenProperty(_portraitRect, "modulate", Colors.White, step * 1.5f);
     }
 
     public void Bind(CombatSnapshot snap)

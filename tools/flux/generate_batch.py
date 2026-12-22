@@ -56,7 +56,10 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=20)
     parser.add_argument("--seed", type=int, default=202606)
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--only", default="", help="Comma-separated filename stems to generate (e.g. hero_wuxia_wanderer,bg_temple_hub)")
     args = parser.parse_args()
+
+    only_set = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else set()
 
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
     style_lock = manifest["styleLock"]
@@ -65,6 +68,8 @@ def main() -> None:
 
     for idx, item in enumerate(manifest["assets"]):
         out_path = Path(item["output"])
+        if only_set and out_path.stem not in only_set:
+            continue
         if out_path.exists() and not args.overwrite:
             print(f"[Skip] {out_path} already exists")
             continue

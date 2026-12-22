@@ -25,6 +25,7 @@ public partial class CardViewControl : PanelContainer
     private bool _canPlay;
     private bool _isPointerDown;
     private Vector2 _pointerDownPos;
+    private Tween? _hoverTween;
 
     private PanelContainer? _qiBadgePanel;
     private Label? _qiCostLabel;
@@ -190,8 +191,11 @@ public partial class CardViewControl : PanelContainer
         if (DisplayServer.GetName() != "headless")
         {
             ZIndex = 24;
-            PivotOffset = Size * 0.5f;
-            Scale = new Vector2(1.08f, 1.08f);
+            PivotOffset = new Vector2(Size.X * 0.5f, Size.Y * 0.85f);
+            _hoverTween?.Kill();
+            _hoverTween = CreateTween();
+            _hoverTween.TweenProperty(this, "scale", new Vector2(1.10f, 1.10f), 0.10f)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         }
     }
 
@@ -201,7 +205,10 @@ public partial class CardViewControl : PanelContainer
         if (DisplayServer.GetName() != "headless")
         {
             ZIndex = 0;
-            Scale = Vector2.One;
+            _hoverTween?.Kill();
+            _hoverTween = CreateTween();
+            _hoverTween.TweenProperty(this, "scale", Vector2.One, 0.10f)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         }
     }
 

@@ -1268,43 +1268,144 @@ public partial class CombatGreyboxController : Control
         _onEmbeddedBotAuto?.Invoke();
     }
 
+    private void PlayScreenShake(float intensity)
+    {
+        if (DisplayServer.GetName() == "headless" || _rootBackdrop is null || !IsInsideTree()) return;
+        float step = _fastMode ? 0.025f : 0.04f;
+        Tween shake = CreateTween();
+        shake.TweenProperty(_rootBackdrop, "position", new Vector2(intensity, -intensity * 0.5f), step);
+        shake.TweenProperty(_rootBackdrop, "position", new Vector2(-intensity * 0.8f, intensity * 0.4f), step);
+        shake.TweenProperty(_rootBackdrop, "position", new Vector2(intensity * 0.4f, 0f), step);
+        shake.TweenProperty(_rootBackdrop, "position", Vector2.Zero, step);
+    }
+
     private void SpawnEventPopups(IReadOnlyList<CombatEvent> events)
     {
         if (DisplayServer.GetName() == "headless" || events.Count == 0) return;
 
-        float duration = _fastMode ? 0.25f : 0.65f;
+        float duration = _fastMode ? 0.30f : 0.72f;
         int offset = 0;
+        bool heroLunged = false;
+        float maxShake = 0f;
+
+        CombatSnapshot? snap = _bridge?.HasActiveCombat == true ? _bridge.GetSnapshot() : null;
+
         foreach (CombatEvent evt in events)
         {
-            string? text = evt switch
+            string? text = null;
+            Color color = new Color("ffdd77");
+            Vector2 anchor = new Vector2(Size.X * 0.5f - 60f, Size.Y * 0.34f);
+
+            switch (evt)
             {
-                DamageDealtEvent dmg when dmg.HpLoss > 0 => $"-{dmg.HpLoss} HP",
-                StaggerBreakTriggeredEvent => "门户大开！",
-                InsightTierChangedEvent tier => tier.IsCorruptedTier ? "【窥真破限 · 画皮剥落】" : "【心神回明】",
-                _ => null
-            };
+                case CardPlayedEvent:
+                case UltimateCastEvent:
+                case LedgerAuditedEvent:
+                    if (!heroLunged)
+                    {
+                        heroLunged = true;
+                        _playerStage?.PlayAttackLunge(_fastMode);
+                    }
+                    if (evt is UltimateCastEvent) maxShake = Mathf.Max(maxShake, 9f);
+                    break;
+
+                case DamageDealtEvent dmg:
+                    bool targetIsPlayer = dmg.TargetId == "player";
+                    if (targetIsPlayer)
+                    {
+                        _playerStage?.PlayHitReaction(dmg.HpLoss == 0, _fastMode);
+                        anchor = _playerStage is not null
+                            ? _playerStage.GlobalPosition + new Vector2(_playerStage.Size.X * 0.35f, 40f)
+                            : anchor;
+                        if (snap is not null)
+                        {
+                            int attackerIdx = FindEnemyIndexById(snap, dmg.SourceId);
+                            if (attackerIdx >= 0 && attackerIdx < _enemyViews.Count)
+                                _enemyViews[attackerIdx].PlayAttackLunge(_fastMode);
+                        }
+                    }
+                    else if (snap is not null)
+                    {
+                        int enemyIdx = FindEnemyIndexById(snap, dmg.TargetId);
+                        if (enemyIdx >= 0 && enemyIdx < _enemyViews.Count)
+                        {
+                            _enemyViews[enemyIdx].PlayHitReaction(dmg.HpLoss == 0, staggered: false, _fastMode);
+                            anchor = _enemyViews[enemyIdx].GlobalPosition + new Vector2(_enemyViews[enemyIdx].Size.X * 0.3f, 45f);
+                        }
+                    }
+
+                    text = dmg.HpLoss > 0 ? $"-{dmg.HpLoss}" : "格挡！";
+                    color = dmg.HpLoss > 0 ? new Color("ff5c5c") : GreyboxThemeFactory.CyanInkAccent;
+                    if (dmg.HpLoss >= 10) maxShake = Mathf.Max(maxShake, 7f);
+                    break;
+
+                case BlockGainedEvent blk when blk.Amount > 0 && blk.TargetId == "player":
+                    text = $"+{blk.Amount} 架势";
+                    color = GreyboxThemeFactory.CyanInkAccent;
+                    anchor = _playerStage is not null
+                        ? _playerStage.GlobalPosition + new Vector2(_playerStage.Size.X * 0.35f, 70f)
+                        : anchor;
+                    break;
+
+                case StaggerBreakTriggeredEvent stag:
+                    text = "✦ 门户大开！✦";
+                    color = GreyboxThemeFactory.GoldFlameAccent;
+                    maxShake = Mathf.Max(maxShake, 11f);
+                    if (snap is not null)
+                    {
+                        int eIdx = FindEnemyIndexById(snap, stag.EnemyId);
+                        if (eIdx >= 0 && eIdx < _enemyViews.Count)
+                        {
+                            _enemyViews[eIdx].PlayHitReaction(blocked: false, staggered: true, _fastMode);
+                            anchor = _enemyViews[eIdx].GlobalPosition + new Vector2(20f, 30f);
+                        }
+                    }
+                    break;
+
+                case InsightTierChangedEvent tier:
+                    text = tier.IsCorruptedTier ? "【窥真破 60 · 画皮剥落！】" : "【心神回明】";
+                    color = GreyboxThemeFactory.CrimsonFlameAccent;
+                    maxShake = Mathf.Max(maxShake, 10f);
+                    break;
+            }
+
             if (text is null) continue;
 
             var popup = new Label
             {
                 Text = text,
                 ZIndex = 95,
-                Position = new Vector2(Size.X * 0.5f - 60f, Size.Y * 0.34f + offset * 22f)
+                GlobalPosition = anchor + new Vector2(0f, offset * 24f)
             };
-            popup.AddThemeFontSizeOverride("font_size", 16);
-            popup.AddThemeColorOverride("font_color", new Color("ffdd77"));
+            popup.AddThemeFontSizeOverride("font_size", 18);
+            popup.AddThemeColorOverride("font_color", color);
             AddChild(popup);
             offset++;
 
             Tween tween = CreateTween();
             tween.SetParallel(true);
-            tween.TweenProperty(popup, "position:y", popup.Position.Y - 36f, duration);
+            tween.TweenProperty(popup, "global_position:y", popup.GlobalPosition.Y - 46f, duration)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
             tween.TweenProperty(popup, "modulate:a", 0f, duration);
             tween.Chain().TweenCallback(Callable.From(() =>
             {
                 if (GodotObject.IsInstanceValid(popup)) popup.QueueFree();
             }));
         }
+
+        if (maxShake > 0f)
+        {
+            PlayScreenShake(maxShake);
+        }
+    }
+
+    private static int FindEnemyIndexById(CombatSnapshot snap, string enemyId)
+    {
+        for (int i = 0; i < snap.Enemies.Count; i++)
+        {
+            if (snap.Enemies[i].EnemyId == enemyId) return i;
+        }
+        return -1;
     }
 
     private void OnEnemySelected(int enemyIndex)
@@ -1316,15 +1417,17 @@ public partial class CombatGreyboxController : Control
     private void OnAuditLedgerPressed()
     {
         if (_bridge is null || !_bridge.HasActiveCombat) return;
-        _bridge.AuditLedger();
+        CommandResult res = _bridge.AuditLedger();
         RefreshView();
+        if (res.Accepted) SpawnEventPopups(res.Events);
     }
 
     private void OnEndTurnPressed()
     {
         if (_bridge is null || !_bridge.HasActiveCombat) return;
-        _bridge.EndPlayerTurn();
+        CommandResult res = _bridge.EndPlayerTurn();
         RefreshView();
+        if (res.Accepted) SpawnEventPopups(res.Events);
     }
 
     private void OnResetNormalPressed()
@@ -1364,8 +1467,9 @@ public partial class CombatGreyboxController : Control
         if (_bridge is null || !_bridge.HasActiveCombat) return;
         CombatSnapshot snap = _bridge.GetSnapshot();
         int? target = (snap.UltimateSlot?.RequiresEnemyTarget ?? false) ? _selectedEnemyIndex : null;
-        _bridge.CastUltimate(target);
+        CommandResult res = _bridge.CastUltimate(target);
         RefreshView();
+        if (res.Accepted) SpawnEventPopups(res.Events);
     }
 
     private void OnBossQingFengPressed()

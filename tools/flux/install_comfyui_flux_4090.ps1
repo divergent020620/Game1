@@ -38,8 +38,8 @@ $comfyInner = Join-Path $InstallRoot "ComfyUI_windows_portable"
 if (-not (Test-Path $comfyInner)) {
     $archivePath = Join-Path $InstallRoot "ComfyUI_windows_portable_nvidia.7z"
     $releaseUrl = "https://github.com/comfyanonymous/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia.7z"
-    Write-Host "[Flux4090] Downloading ComfyUI Portable (CUDA)..."
-    curl.exe -L --fail --retry 3 -o $archivePath $releaseUrl
+    Write-Host "[Flux4090] Downloading ComfyUI Portable (CUDA, ~1.92 GB) via proxy $Proxy..."
+    curl.exe -x $Proxy -L --fail --retry 3 -C - --progress-bar -o $archivePath $releaseUrl
 
     $7z = Get-Command 7z -ErrorAction SilentlyContinue
     if ($null -eq $7z) {
@@ -58,19 +58,19 @@ $modelsRoot = Join-Path $comfyInner "ComfyUI\models"
 $ckptDir = Join-Path $modelsRoot "checkpoints"
 New-Item -ItemType Directory -Force -Path $ckptDir | Out-Null
 
-# Use all-in-one FP8 checkpoint (includes UNET + CLIP-L + T5-XXL FP8 + VAE in one clean ~17GB file for RTX 4090)
+# Use all-in-one FP8 checkpoint (includes UNET + CLIP-L + T5-XXL FP8 + VAE in one clean 17.25 GB file for RTX 4090)
 if ($Model -eq "dev") {
     $ckptName = "flux1-dev-fp8.safetensors"
-    $ckptUrl = "https://huggingface.co/Comfy-Org/flux1-dev/resolve/main/flux1-dev-fp8.safetensors"
+    $ckptUrl = "https://hf-mirror.com/Comfy-Org/flux1-dev/resolve/main/flux1-dev-fp8.safetensors"
 } else {
     $ckptName = "flux1-schnell-fp8.safetensors"
-    $ckptUrl = "https://huggingface.co/Comfy-Org/flux1-schnell/resolve/main/flux1-schnell-fp8.safetensors"
+    $ckptUrl = "https://hf-mirror.com/Comfy-Org/flux1-schnell/resolve/main/flux1-schnell-fp8.safetensors"
 }
 
 $ckptDest = Join-Path $ckptDir $ckptName
 if (-not (Test-Path $ckptDest)) {
-    Write-Host "[Flux4090] Downloading $ckptName (~17 GB, RTX 4090 FP8 all-in-one)..."
-    curl.exe -L --fail --retry 5 -C - -o $ckptDest $ckptUrl
+    Write-Host "[Flux4090] Downloading $ckptName (~17.25 GB direct from hf-mirror)..."
+    curl.exe --noproxy "*" -L --fail --retry 5 -C - --progress-bar -o $ckptDest $ckptUrl
 } else {
     Write-Host "[Flux4090] Model already present: $ckptDest"
 }
