@@ -5,14 +5,16 @@ using WenJianLu.Core.Engine;
 using WenJianLu.Core.Events;
 
 /// <summary>
-/// Left-side StS2 battle stage character figure: renders the Hero ink-wash portrait with dual-state Shader,
-/// HP bar, Block shield, Sword Intent / Internal Injury / Parry tags, and Main/Sub KungFu medallions.
+/// Borderless Slay the Spire 2 left-side Hero figure standing directly on the battleground floor
+/// with a soft elliptical ground shadow, transparent ink-wash cutout + dual-state Shader,
+/// compact crimson HP bar with centered numeric overlay, and subtle KungFu/status tags.
 /// </summary>
 public partial class PlayerStageControl : PanelContainer
 {
     private TextureRect? _portraitRect;
     private ProgressBar? _hpBar;
-    private Label? _hpLabel;
+    private Label? _hpOverlayLabel;
+    private Label? _nameLabel;
     private Label? _statusLabel;
     private Label? _kungFuLabel;
     private float _idleTime;
@@ -34,6 +36,13 @@ public partial class PlayerStageControl : PanelContainer
         _portraitRect.Scale = new Vector2(1f - breath * 0.01f, 1f + breath * 0.022f);
     }
 
+    public override void _Draw()
+    {
+        if (_portraitRect is null) return;
+        Vector2 center = new Vector2(Size.X * 0.5f, _portraitRect.Position.Y + _portraitRect.Size.Y - 6f);
+        DrawGroundShadow(center, 74f, 16f);
+    }
+
     public void PlayAttackLunge(bool fastMode)
     {
         if (DisplayServer.GetName() == "headless" || _portraitRect is null || !IsInsideTree()) return;
@@ -41,7 +50,7 @@ public partial class PlayerStageControl : PanelContainer
         float tOut = fastMode ? 0.08f : 0.14f;
         _actionTween?.Kill();
         _actionTween = CreateTween();
-        _actionTween.TweenProperty(_portraitRect, "position:x", 34f, tIn).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        _actionTween.TweenProperty(_portraitRect, "position:x", 36f, tIn).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
         _actionTween.TweenProperty(_portraitRect, "position:x", 0f, tOut).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.InOut);
     }
 
@@ -66,10 +75,9 @@ public partial class PlayerStageControl : PanelContainer
     public void Bind(CombatSnapshot snap)
     {
         EnsureStructure();
-        bool corrupted = snap.Player.IsCorruptedTier;
         float mutation = Mathf.Clamp(snap.Player.Insight / (float)Mathf.Max(1, snap.Player.InsightThreshold), 0f, 1f);
 
-        AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateStageUnitStyle(corrupted, highlighted: false));
+        AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateTransparentStyle());
 
         if (_portraitRect is not null)
         {
@@ -89,15 +97,18 @@ public partial class PlayerStageControl : PanelContainer
 
         _hpBar!.MaxValue = Mathf.Max(1, snap.Player.MaxHp);
         _hpBar.Value = snap.Player.Hp;
-        string blockPart = snap.Player.Block > 0 ? $"  🛡 架势 {snap.Player.Block}" : string.Empty;
-        _hpLabel!.Text = $"讨薪侠客  ❤ {snap.Player.Hp}/{snap.Player.MaxHp}{blockPart}";
-        _hpLabel.AddThemeColorOverride("font_color", new Color("f7efe2"));
+        string blockPart = snap.Player.Block > 0 ? $"  🛡 {snap.Player.Block}" : string.Empty;
+        _hpOverlayLabel!.Text = $"{snap.Player.Hp} / {snap.Player.MaxHp}{blockPart}";
+        _hpOverlayLabel.AddThemeColorOverride("font_color", Colors.White);
+
+        _nameLabel!.Text = "讨薪侠客";
+        _nameLabel.AddThemeColorOverride("font_color", new Color("f7efe2"));
 
         string parries = snap.Player.ActiveParries.Count == 0
             ? string.Empty
-            : " | " + string.Join(" ", snap.Player.ActiveParries.Select(p => p.Style == ParryStyle.Soft ? "柔破刚" : "刚破快"));
+            : " · " + string.Join(" ", snap.Player.ActiveParries.Select(p => p.Style == ParryStyle.Soft ? "柔破刚" : "刚破快"));
         string intentPart = snap.Player.SwordIntent > 0 ? $"剑意×{snap.Player.SwordIntent}" : "剑意 0";
-        string injuryPart = snap.Player.InternalInjury > 0 ? $" | 内伤 {snap.Player.InternalInjury}" : string.Empty;
+        string injuryPart = snap.Player.InternalInjury > 0 ? $" · 内伤 {snap.Player.InternalInjury}" : string.Empty;
         _statusLabel!.Text = $"{intentPart}{injuryPart}{parries}";
         _statusLabel.AddThemeColorOverride("font_color", GreyboxThemeFactory.CyanInkAccent);
 
@@ -107,18 +118,42 @@ public partial class PlayerStageControl : PanelContainer
         string subKf = snap.SubKungFu is { } sk ? $" | 辅:{sk.EffectiveName}" : string.Empty;
         _kungFuLabel!.Text = mainKf + subKf;
         _kungFuLabel.AddThemeColorOverride("font_color", GreyboxThemeFactory.KungFuAwakenedAccent);
+        QueueRedraw();
+    }
+
+    private void DrawGroundShadow(Vector2 center, float rx, float ry)
+    {
+        for (int ring = 3; ring >= 1; ring--)
+        {
+            float scale = ring / 3f;
+            float alpha = ring == 1 ? 0.42f : (ring == 2 ? 0.24f : 0.12f);
+            DrawEllipse(center, rx * scale, ry * scale, new Color(0f, 0f, 0f, alpha));
+        }
+    }
+
+    private void DrawEllipse(Vector2 center, float rx, float ry, Color color)
+    {
+        const int segs = 28;
+        var pts = new Vector2[segs];
+        for (int i = 0; i < segs; i++)
+        {
+            float a = i * Mathf.Tau / segs;
+            pts[i] = new Vector2(center.X + Mathf.Cos(a) * rx, center.Y + Mathf.Sin(a) * ry);
+        }
+        DrawColoredPolygon(pts, color);
     }
 
     private void EnsureStructure()
     {
         if (_portraitRect is not null) return;
 
-        CustomMinimumSize = new Vector2(238, 250);
+        AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateTransparentStyle());
+        CustomMinimumSize = new Vector2(246, 278);
         SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        SizeFlagsVertical = SizeFlags.ExpandFill;
+        SizeFlagsVertical = SizeFlags.ShrinkEnd;
 
-        var vbox = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        vbox.AddThemeConstantOverride("separation", 4);
+        var vbox = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.End };
+        vbox.AddThemeConstantOverride("separation", 3);
         AddChild(vbox);
 
         _portraitRect = new TextureRect
@@ -128,33 +163,57 @@ public partial class PlayerStageControl : PanelContainer
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(210, 155),
+            CustomMinimumSize = new Vector2(220, 200),
             Texture = ArtAssetRegistry.GetHeroTexture()
         };
         vbox.AddChild(_portraitRect);
 
-        _hpLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center, ClipText = true };
-        _hpLabel.AddThemeFontSizeOverride("font_size", 13);
-        vbox.AddChild(_hpLabel);
+        _nameLabel = CreateShadowedLabel(13);
+        vbox.AddChild(_nameLabel);
+
+        // Compact 176px centered crimson HP bar with overlaid numeric readout
+        var hpWrap = new Control
+        {
+            CustomMinimumSize = new Vector2(176, 17),
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter
+        };
+        vbox.AddChild(hpWrap);
 
         _hpBar = new ProgressBar
         {
             ShowPercentage = false,
-            CustomMinimumSize = new Vector2(0, 10)
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        vbox.AddChild(_hpBar);
+        _hpBar.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _hpBar.AddThemeStyleboxOverride("background", GreyboxThemeFactory.CreateProgressBarTrackStyle());
+        _hpBar.AddThemeStyleboxOverride("fill", GreyboxThemeFactory.CreateProgressBarFillStyle(new Color("c92a35")));
+        hpWrap.AddChild(_hpBar);
 
-        _statusLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center, ClipText = true };
-        _statusLabel.AddThemeFontSizeOverride("font_size", 11);
+        _hpOverlayLabel = CreateShadowedLabel(11);
+        _hpOverlayLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _hpOverlayLabel.VerticalAlignment = VerticalAlignment.Center;
+        hpWrap.AddChild(_hpOverlayLabel);
+
+        _statusLabel = CreateShadowedLabel(11);
         vbox.AddChild(_statusLabel);
 
-        _kungFuLabel = new Label
+        _kungFuLabel = CreateShadowedLabel(11);
+        _kungFuLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        vbox.AddChild(_kungFuLabel);
+    }
+
+    private static Label CreateShadowedLabel(int fontSize)
+    {
+        var lbl = new Label
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             ClipText = true,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        _kungFuLabel.AddThemeFontSizeOverride("font_size", 11);
-        vbox.AddChild(_kungFuLabel);
+        lbl.AddThemeFontSizeOverride("font_size", fontSize);
+        lbl.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.85f));
+        lbl.AddThemeConstantOverride("shadow_offset_x", 1);
+        lbl.AddThemeConstantOverride("shadow_offset_y", 1);
+        return lbl;
     }
 }

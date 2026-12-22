@@ -22,6 +22,8 @@ public partial class RunGreyboxController : Control
     private Action? _onNodeBoundaryReached;
 
     private PanelContainer? _rootBackdrop;
+    private MarginContainer? _rootMargin;
+    private VBoxContainer? _mainVBox;
     private PanelContainer? _topBarPanel;
     private PanelContainer? _contentPanel;
     private ScrollContainer? _contentScroll;
@@ -203,19 +205,19 @@ public partial class RunGreyboxController : Control
         _rootBackdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_rootBackdrop);
 
-        var margin = new MarginContainer { Name = "RunMargin" };
-        margin.AddThemeConstantOverride("margin_left", 14);
-        margin.AddThemeConstantOverride("margin_top", 10);
-        margin.AddThemeConstantOverride("margin_right", 14);
-        margin.AddThemeConstantOverride("margin_bottom", 10);
-        _rootBackdrop.AddChild(margin);
+        _rootMargin = new MarginContainer { Name = "RunMargin" };
+        _rootMargin.AddThemeConstantOverride("margin_left", 12);
+        _rootMargin.AddThemeConstantOverride("margin_top", 8);
+        _rootMargin.AddThemeConstantOverride("margin_right", 12);
+        _rootMargin.AddThemeConstantOverride("margin_bottom", 8);
+        _rootBackdrop.AddChild(_rootMargin);
 
-        var mainVBox = new VBoxContainer { Name = "RunMainVBox" };
-        mainVBox.AddThemeConstantOverride("separation", 8);
-        margin.AddChild(mainVBox);
+        _mainVBox = new VBoxContainer { Name = "RunMainVBox" };
+        _mainVBox.AddThemeConstantOverride("separation", 6);
+        _rootMargin.AddChild(_mainVBox);
 
-        _topBarPanel = new PanelContainer { Name = "TopBarPanel", CustomMinimumSize = new Vector2(0, 48) };
-        mainVBox.AddChild(_topBarPanel);
+        _topBarPanel = new PanelContainer { Name = "TopBarPanel", CustomMinimumSize = new Vector2(0, 40) };
+        _mainVBox.AddChild(_topBarPanel);
 
         var topHBox = new HBoxContainer();
         topHBox.AddThemeConstantOverride("separation", 8);
@@ -232,22 +234,27 @@ public partial class RunGreyboxController : Control
         topHBox.AddChild(_statusLabel);
 
         _deckToggleButton = new Button { Text = "牌库/内功", CustomMinimumSize = new Vector2(88, 28) };
+        GreyboxThemeFactory.ApplyDarkInkButton(_deckToggleButton);
         _deckToggleButton.Pressed += OnDeckTogglePressed;
         topHBox.AddChild(_deckToggleButton);
 
         _helpButton = new Button { Text = "指引[?]", CustomMinimumSize = new Vector2(64, 28) };
+        GreyboxThemeFactory.ApplyDarkInkButton(_helpButton);
         _helpButton.Pressed += () => _tutorialOverlay?.OpenAtStep(0);
         topHBox.AddChild(_helpButton);
 
         _returnTempleButton = new Button { Text = "返回破庙", CustomMinimumSize = new Vector2(84, 28), Visible = false };
+        GreyboxThemeFactory.ApplyDarkInkButton(_returnTempleButton);
         _returnTempleButton.Pressed += OnReturnTemplePressed;
         topHBox.AddChild(_returnTempleButton);
 
         _restartQcButton = new Button { Text = "重开·青城", CustomMinimumSize = new Vector2(88, 28) };
+        GreyboxThemeFactory.ApplyDarkInkButton(_restartQcButton);
         _restartQcButton.Pressed += OnRestartQcPressed;
         topHBox.AddChild(_restartQcButton);
 
         _restartSjButton = new Button { Text = "重开·市井", CustomMinimumSize = new Vector2(88, 28) };
+        GreyboxThemeFactory.ApplyDarkInkButton(_restartSjButton);
         _restartSjButton.Pressed += OnRestartSjPressed;
         topHBox.AddChild(_restartSjButton);
 
@@ -257,7 +264,7 @@ public partial class RunGreyboxController : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        mainVBox.AddChild(_contentPanel);
+        _mainVBox.AddChild(_contentPanel);
 
         _contentScroll = new ScrollContainer
         {
@@ -306,17 +313,31 @@ public partial class RunGreyboxController : Control
         RunState s = _run.State;
         bool corrupted = s.Insight >= s.InsightThreshold;
 
+        bool inCombat = s.Phase == RunPhase.InCombat && _run.ActiveCombat is not null && !_showDeckInspector;
+
         _rootBackdrop!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateRootBackground(corrupted));
-        _topBarPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreatePanelStyle(corrupted));
-        _contentPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreatePanelStyle(corrupted));
+        _topBarPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateHudBarStyle(corrupted));
+        if (_rootMargin is not null)
+        {
+            int mx = inCombat ? 0 : 12;
+            int my = inCombat ? 0 : 8;
+            _rootMargin.AddThemeConstantOverride("margin_left", mx);
+            _rootMargin.AddThemeConstantOverride("margin_top", my);
+            _rootMargin.AddThemeConstantOverride("margin_right", mx);
+            _rootMargin.AddThemeConstantOverride("margin_bottom", my);
+        }
+        _mainVBox?.AddThemeConstantOverride("separation", inCombat ? 0 : 6);
+        _contentPanel!.AddThemeStyleboxOverride("panel", inCombat
+            ? GreyboxThemeFactory.CreateTransparentStyle()
+            : GreyboxThemeFactory.CreatePanelStyle(corrupted));
 
         Color primary = GreyboxThemeFactory.GetPrimaryTextColor(corrupted);
         string flags = s.StoryFlags.Count > 0 ? $" | 线索:{string.Join(",", s.StoryFlags)}" : string.Empty;
+        string archName = s.Archetype == "QINGCHENG" ? "青城剑派" : "市井讨薪";
         _statusLabel!.Text =
-            $"第一幕 [{s.Archetype}] | 气血 {s.CurrentHp}/{s.MaxHp} | 银两 {s.Silver} | 窥真 {s.Insight}/{s.InsightThreshold} | 丹药 {s.Potions.Count}/{s.MaxPotionSlots} | 牌库 {s.Deck.Count} | {s.Phase}{flags}";
+            $"第一幕 · {archName}   ❤ {s.CurrentHp}/{s.MaxHp}   银两 {s.Silver}   窥真 {s.Insight}/{s.InsightThreshold}   丹药 {s.Potions.Count}/{s.MaxPotionSlots}   牌库 {s.Deck.Count}{flags}";
         _statusLabel.AddThemeColorOverride("font_color", primary);
 
-        bool inCombat = s.Phase == RunPhase.InCombat && _run.ActiveCombat is not null && !_showDeckInspector;
         _contentScroll.Visible = !inCombat;
         _embeddedCombatHost.Visible = inCombat;
 

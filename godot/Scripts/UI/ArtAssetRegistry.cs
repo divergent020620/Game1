@@ -59,7 +59,8 @@ public static class ArtAssetRegistry
         if (ct is "SKILL" or "POWER") return LoadByStem("Cards/card_skill_qi");
 
         bool isCommoner = string.Equals(archetype, "COMMONER", StringComparison.OrdinalIgnoreCase)
-            || cardId.StartsWith("sj_", StringComparison.OrdinalIgnoreCase);
+            || cardId.StartsWith("sj_", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(cardId, "base_strike", StringComparison.OrdinalIgnoreCase);
         return LoadByStem(isCommoner ? "Cards/card_attack_commoner" : "Cards/card_attack_sword");
     }
 

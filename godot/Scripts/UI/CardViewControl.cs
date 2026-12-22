@@ -26,12 +26,14 @@ public partial class CardViewControl : PanelContainer
     private bool _isPointerDown;
     private Vector2 _pointerDownPos;
     private Tween? _hoverTween;
+    private float _restRotationDegrees;
 
     private PanelContainer? _qiBadgePanel;
     private Label? _qiCostLabel;
     private Label? _titleLabel;
     private TextureRect? _artRect;
     private Label? _badgeLabel;
+    private PanelContainer? _rulesPlaque;
     private Label? _rulesLabel;
 
     public int CardInstanceId => _cardInstanceId;
@@ -91,8 +93,8 @@ public partial class CardViewControl : PanelContainer
         DisplayedPreview = string.IsNullOrEmpty(rulesDescription) ? previewSummary : rulesDescription;
         KeywordIds = keywordIds;
 
-        AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateCardStyle(style, isCorruptedTier));
-        Modulate = canPlay ? Colors.White : new Color(0.74f, 0.72f, 0.70f, 0.88f);
+        AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateCardStyle(style, isCorruptedTier, cardType));
+        Modulate = canPlay ? Colors.White : new Color(0.68f, 0.66f, 0.64f, 0.88f);
         MouseDefaultCursorShape = canPlay ? CursorShape.PointingHand : CursorShape.Arrow;
 
         Color primary = GreyboxThemeFactory.GetCardTextColor(style, isCorruptedTier);
@@ -144,13 +146,25 @@ public partial class CardViewControl : PanelContainer
         bool isBuffed = (previewDamage > baseDamage && baseDamage > 0) || (previewBlock > baseBlock && baseBlock > 0);
         bool isWeakened = (previewDamage < baseDamage && baseDamage > 0) || (previewBlock < baseBlock && baseBlock > 0);
         Color bodyColor = isBuffed
-            ? new Color("3fd975")
+            ? new Color("52e587")
             : isWeakened
-                ? new Color("ff6b6b")
+                ? new Color("ff7575")
                 : primary;
         _rulesLabel.AddThemeColorOverride("font_color", bodyColor);
 
         TooltipText = $"{name}（消耗 {cost} 点真气）\n{bodyText}\n「{flavorText}」";
+    }
+
+    public void SetFanPose(float rotationDegrees)
+    {
+        _restRotationDegrees = rotationDegrees;
+        if (DisplayServer.GetName() == "headless")
+        {
+            RotationDegrees = 0f;
+            return;
+        }
+        PivotOffset = new Vector2(CustomMinimumSize.X * 0.5f, CustomMinimumSize.Y * 0.92f);
+        RotationDegrees = rotationDegrees;
     }
 
     public override void _GuiInput(InputEvent @event)
@@ -190,11 +204,13 @@ public partial class CardViewControl : PanelContainer
         EmitSignal(SignalName.CardHovered, _cardInstanceId, true);
         if (DisplayServer.GetName() != "headless")
         {
-            ZIndex = 24;
-            PivotOffset = new Vector2(Size.X * 0.5f, Size.Y * 0.85f);
+            ZIndex = 30;
+            PivotOffset = new Vector2(Size.X * 0.5f, Size.Y * 0.90f);
             _hoverTween?.Kill();
             _hoverTween = CreateTween();
-            _hoverTween.TweenProperty(this, "scale", new Vector2(1.10f, 1.10f), 0.10f)
+            _hoverTween.TweenProperty(this, "scale", new Vector2(1.12f, 1.12f), 0.10f)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            _hoverTween.Parallel().TweenProperty(this, "rotation_degrees", 0f, 0.10f)
                 .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         }
     }
@@ -209,6 +225,8 @@ public partial class CardViewControl : PanelContainer
             _hoverTween = CreateTween();
             _hoverTween.TweenProperty(this, "scale", Vector2.One, 0.10f)
                 .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            _hoverTween.Parallel().TweenProperty(this, "rotation_degrees", _restRotationDegrees, 0.10f)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         }
     }
 
@@ -216,12 +234,12 @@ public partial class CardViewControl : PanelContainer
     {
         if (_titleLabel is not null) return;
 
-        CustomMinimumSize = new Vector2(148, 200);
+        CustomMinimumSize = new Vector2(152, 206);
         SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
 
         var vbox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        vbox.AddThemeConstantOverride("separation", 3);
+        vbox.AddThemeConstantOverride("separation", 4);
         AddChild(vbox);
 
         // Header Row: Qi Cost Orb Badge + Card Name
@@ -261,7 +279,7 @@ public partial class CardViewControl : PanelContainer
         _artRect = new TextureRect
         {
             Name = "CardArt",
-            CustomMinimumSize = new Vector2(128, 72),
+            CustomMinimumSize = new Vector2(132, 76),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
             MouseFilter = MouseFilterEnum.Ignore
@@ -279,16 +297,26 @@ public partial class CardViewControl : PanelContainer
         _badgeLabel.AddThemeFontSizeOverride("font_size", 10);
         vbox.AddChild(_badgeLabel);
 
-        // Complete Chinese Rules Description Box
+        // Recessed Dark Ink Rules Plaque
+        _rulesPlaque = new PanelContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _rulesPlaque.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateRulesPlaqueStyle());
+        vbox.AddChild(_rulesPlaque);
+
         _rulesLabel = new Label
         {
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
             ClipText = true,
             SizeFlagsVertical = SizeFlags.ExpandFill,
             MaxLinesVisible = 4,
             MouseFilter = MouseFilterEnum.Ignore
         };
         _rulesLabel.AddThemeFontSizeOverride("font_size", 11);
-        vbox.AddChild(_rulesLabel);
+        _rulesPlaque.AddChild(_rulesLabel);
     }
 }

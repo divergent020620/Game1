@@ -61,7 +61,7 @@ Godot_v4.8-stable_mono_win64_console.exe --headless --path . --quit
 
 - **分工策略（用户明确偏好）**：
   - **纯逻辑与数据主力（`claudeAgent` / DeepSeek `deepseek-v4.1-flash[1M]`）**：日常非视觉类执行任务（纯 C# 无头核心逻辑、数据表 JSON、单元测试、CLI 工具与压测脚本等）优先委托给 `claudeAgent`，**鼓励按文件/模块无冲突边界并发派发多个 `claudeAgent` 并行推进**（默认使用常规 `deepseek-v4.1-flash[1M]`，少用 `deepseek-v4.1-flash-fast`，勿硬编码 `claude-sonnet-*` 等未接入模型）。**严禁将前端 UI、Godot 场景/界面、Shader、动画演出、图片/美术资源等视觉与表现层任务交给 DeepSeek。**
-  - **主协调与前端/视觉主导（Antigravity / Gemini）**：负责需求对齐、OpenSpec 规范把控、接口边界与任务拆解、所有 Godot UI/Control 布局、手牌连招视觉语法、双态 Shader、动画演出、图片/美术资产（含内置 `image-generator`），以及日常代码审查与最终验收。
+  - **主协调与前端/视觉主导（Antigravity / Gemini）**：负责需求对齐、OpenSpec 规范把控、接口边界与任务拆解、所有 Godot UI/Control 布局、手牌连招视觉语法、双态 Shader、动画演出，以及日常代码审查与最终验收。**严禁调用反重力内置 `image-generator` 消耗反重力生图额度**：后续所有游戏美术资产仅使用本机 RTX 4090 ComfyUI FLUX.1-dev FP8（零额度）或用户自己的 Gemini 网页/API 额度生成。
   - **极少动用顶级兜底（`codex` / GPT `gpt-6.3-astra`）**：日常不常规调用 `gpt-6.3-astra`（包括常规评审），**仅在主协调 Agent 与 DeepSeek 真正遇到搞不定的疑难阻塞或顽固 Bug 时才请教兜底**。
 - 子 Agent 只执行分派范围，不嵌套启动子代理；交付前必须运行与改动对应的实际命令并报告结果。
 - 涉及多个 Agent 时先明确接口、文件归属和验收标准；主协调 Agent 汇总并检查整合结果。
