@@ -466,12 +466,24 @@ public static class JsonDataLoader
         }
 
         int postureBreakPerStacks = ReadOptionalInt32(effectObject, "postureBreakPerStacks", effectPath, 0);
+        if (postureBreakPerStacks == 0)
+        {
+            postureBreakPerStacks = ReadOptionalInt32(effectObject, "breakPostureEvery", effectPath, 0);
+        }
+        if (postureBreakPerStacks == 0)
+        {
+            postureBreakPerStacks = ReadOptionalInt32(effectObject, "breakPosturePerStack", effectPath, 0);
+        }
         if (postureBreakPerStacks < 0)
         {
             throw Invalid($"{effectPath}.postureBreakPerStacks", $"{ownerKind} '{cardId}' postureBreakPerStacks cannot be negative.");
         }
 
         int qiPerStacks = ReadOptionalInt32(effectObject, "qiPerStacks", effectPath, 0);
+        if (qiPerStacks == 0)
+        {
+            qiPerStacks = ReadOptionalInt32(effectObject, "gainQiEvery", effectPath, 0);
+        }
         if (qiPerStacks < 0)
         {
             throw Invalid($"{effectPath}.qiPerStacks", $"{ownerKind} '{cardId}' qiPerStacks cannot be negative.");
@@ -479,8 +491,21 @@ public static class JsonDataLoader
 
         string? powerId = ReadOptionalString(effectObject, "powerId", effectPath);
         int costDelta = ReadOptionalInt32(effectObject, "costDelta", effectPath, 0);
-        string? filterTag = ReadOptionalString(effectObject, "filterTag", effectPath);
-        bool includeBoneArmor = ReadOptionalBoolean(effectObject, "includeBoneArmor", effectPath, false);
+        if (costDelta == 0)
+        {
+            int costReduction = ReadOptionalInt32(effectObject, "costReduction", effectPath, 0);
+            if (costReduction > 0)
+            {
+                costDelta = -costReduction;
+            }
+        }
+
+        string? filterTag = ReadOptionalString(effectObject, "filterTag", effectPath)
+            ?? ReadOptionalString(effectObject, "tag", effectPath)
+            ?? ReadOptionalString(effectObject, "comboRoleFilter", effectPath)
+            ?? ReadOptionalString(effectObject, "cardTypeFilter", effectPath);
+        bool includeBoneArmor = ReadOptionalBoolean(effectObject, "includeBoneArmor", effectPath, false)
+            || ReadOptionalBoolean(effectObject, "removeBoneArmor", effectPath, false);
         int maxTriggersPerCombat = ReadOptionalInt32(effectObject, "maxTriggersPerCombat", effectPath, 0);
         if (maxTriggersPerCombat < 0)
         {

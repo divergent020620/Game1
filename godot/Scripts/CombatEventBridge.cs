@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using WenJianLu.Core.Data;
 using WenJianLu.Core.Deck;
+using WenJianLu.Core.Domain;
 using WenJianLu.Core.Engine;
 using WenJianLu.Core.Events;
 
@@ -44,7 +45,10 @@ public partial class CombatEventBridge : Node
         int initialInsight,
         int insightThreshold,
         CardCatalog? cardCatalog,
-        EnemyCatalog? enemyCatalog)
+        EnemyCatalog? enemyCatalog,
+        KungFuManager? kungFuManager = null,
+        UltimateSlotModule? ultimateSlot = null,
+        bool isEliteOrBossEncounter = true)
     {
         _engine = new CombatEngine();
         _totalEvents = 0;
@@ -59,12 +63,20 @@ public partial class CombatEventBridge : Node
             initialInsight,
             insightThreshold,
             cardCatalog,
-            enemyCatalog));
+            enemyCatalog,
+            kungFuManager,
+            ultimateSlot,
+            isEliteOrBossEncounter));
     }
 
     public CommandResult PlayCard(int cardInstanceId, int? targetEnemyIndex = null)
     {
         return Consume(GetEngine().PlayCard(cardInstanceId, targetEnemyIndex));
+    }
+
+    public CommandResult CastUltimate(int? targetEnemyIndex = null)
+    {
+        return Consume(GetEngine().CastUltimate(targetEnemyIndex));
     }
 
     public CommandResult AuditLedger()
@@ -88,6 +100,55 @@ public partial class CombatEventBridge : Node
         string cardsJson = ReadRequiredJson("res://Data/cards_sprint2.json");
         string enemiesJson = ReadRequiredJson("res://Data/enemies_sprint2.json");
         return (JsonDataLoader.LoadCardsFromJson(cardsJson), JsonDataLoader.LoadEnemiesFromJson(enemiesJson));
+    }
+
+    public (CardCatalog MergedCards, CardCatalog QingChengCards, CardCatalog CommonerCards, EnemyCatalog Enemies, KungFuCatalog KungFus) LoadSprint3Catalogs()
+    {
+        CardCatalog sprint2 = JsonDataLoader.LoadCardsFromJson(ReadRequiredJson("res://Data/cards_sprint2.json"));
+        CardCatalog qingCheng = JsonDataLoader.LoadCardsFromJson(ReadRequiredJson("res://Data/cards_qingcheng.json"));
+        CardCatalog commoner = JsonDataLoader.LoadCardsFromJson(ReadRequiredJson("res://Data/cards_commoner.json"));
+        CardCatalog merged = JsonDataLoader.MergeCardCatalogs(sprint2, qingCheng, commoner);
+        EnemyCatalog enemies = JsonDataLoader.LoadEnemiesFromJson(ReadRequiredJson("res://Data/enemies_sprint2.json"));
+        KungFuCatalog kungFus = KungFuDataLoader.LoadFromJson(ReadRequiredJson("res://Data/kungfu.json"));
+        return (merged, qingCheng, commoner, enemies, kungFus);
+    }
+
+    public CommandResult StartSprint3ArchetypeCombat(string archetype, ulong seed = 202603, int initialInsight = 0, int insightThreshold = 60)
+    {
+        var (merged, qingCheng, commoner, enemyCatalog, kungFuCatalog) = LoadSprint3Catalogs();
+        bool isCommoner = string.Equals(archetype, "COMMONER", StringComparison.OrdinalIgnoreCase);
+
+        CardCatalog activeCatalog = isCommoner ? commoner : qingCheng;
+        IReadOnlyList<CardDefinition> deck = activeCatalog.StarterDeckCardIds.Count > 0
+            ? activeCatalog.StarterDeckCardIds.Select(id => merged.CardsById[id]).ToArray()
+            : activeCatalog.CardsById.Values.Take(12).ToArray();
+
+        var kf = new KungFuManager();
+        var ult = new UltimateSlotModule();
+        if (isCommoner)
+        {
+            kf.EquipMain(kungFuCatalog.KungfusById["kf_suanpan"]);
+            kf.EquipSub(kungFuCatalog.KungfusById["kf_jiaofu"]);
+            ult.Equip(merged.CardsById["sj_zongqingsuan"]);
+        }
+        else
+        {
+            kf.EquipMain(kungFuCatalog.KungfusById["kf_zixia"]);
+            kf.EquipSub(kungFuCatalog.KungfusById["kf_songtao"]);
+            ult.Equip(merged.CardsById["qc_wanjian"]);
+        }
+
+        var enemies = new List<EnemyDefinition>();
+        if (enemyCatalog.EnemiesById.TryGetValue("enemy_qc_wooden_puppet", out EnemyDefinition? puppet) && puppet is not null)
+        {
+            enemies.Add(puppet);
+        }
+        if (enemyCatalog.EnemiesById.TryGetValue("enemy_qc_sword_boy", out EnemyDefinition? swordBoy) && swordBoy is not null)
+        {
+            enemies.Add(swordBoy);
+        }
+
+        return StartCombat(seed, deck, enemies, 60, 3, 5, initialInsight, insightThreshold, merged, enemyCatalog, kf, ult);
     }
 
     public CommandResult StartSprint2InteractiveCombat(ulong seed = 202602, int initialInsight = 0, int insightThreshold = 60)
@@ -210,6 +271,10 @@ public partial class CombatEventBridge : Node
         PollutionBurnedEvent pb => $"焚毁污染 [{pb.CardId}] ({pb.SourceReason})",
         CardInjectedEvent ci => $"注入 [{ci.CardId}] → {ci.TargetZone}",
         EnemySpawnedEvent es => $"孵化敌方 [{es.DefinitionId}] HP {es.MaxHp}",
+        KungFuBreakthroughEvent kb => $"【临阵突破】{kb.KungFuName} → {kb.NewLevel}重!",
+        UltimateCastEvent uc => $"【绝学释放】{uc.CardName} (费{uc.CostPaid})",
+        PowerRegisteredEvent pr => $"【能力发动】{pr.PowerName}",
+        DebtAccruedEvent da => $"{da.EnemyId} 欠账{da.Delta:+#;-#;0} (总{da.TotalDebt})",
         CombatEndedEvent ce => $"战斗结束：{ce.Outcome}",
         _ => e.EventType
     };

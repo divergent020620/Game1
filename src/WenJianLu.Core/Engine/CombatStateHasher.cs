@@ -1,6 +1,7 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
 using WenJianLu.Core.Data;
+using WenJianLu.Core.Domain;
 using WenJianLu.Core.Rng;
 
 namespace WenJianLu.Core.Engine;
@@ -79,6 +80,7 @@ public static class CombatStateHasher
                 writer.Write(enemy.VulnerableTurns);
                 writer.Write(enemy.BoneArmor);
                 writer.Write(enemy.InternalInjury);
+                writer.Write(enemy.Debt);
                 writer.Write(enemy.IntentLoopIndex);
                 writer.Write(enemy.CurrentIntent.Name);
                 writer.Write(enemy.CurrentIntent.Style);
@@ -86,6 +88,33 @@ public static class CombatStateHasher
                 writer.Write(enemy.CurrentIntent.Block);
                 writer.Write(enemy.CurrentIntent.Hits);
                 writer.Write(enemy.CurrentIntent.Pierce);
+            }
+
+            // ---- Sprint 3: KungFu slots, permanent traits, ultimate slot, active powers ----
+            WriteKungFuSlot(writer, state.MainKungFu);
+            WriteKungFuSlot(writer, state.SubKungFu);
+            var traits = state.PermanentTraitIds;
+            writer.Write(traits?.Count ?? 0);
+            if (traits is not null)
+            {
+                foreach (var t in traits) writer.Write(t);
+            }
+            var ult = state.UltimateSlot;
+            writer.Write(ult is not null);
+            if (ult is not null)
+            {
+                writer.Write(ult.CardId ?? string.Empty);
+                writer.Write(ult.EffectiveName ?? string.Empty);
+                writer.Write(ult.Cost);
+                writer.Write(ult.CooldownRemaining);
+                writer.Write(ult.MaxCooldown);
+                writer.Write(ult.IsReady);
+            }
+            var powers = state.ActivePowerIds;
+            writer.Write(powers?.Count ?? 0);
+            if (powers is not null)
+            {
+                foreach (var p in powers) writer.Write(p);
             }
 
             // ---- Five ordered card zones (instance id, definition id, upgraded flag, runtime counter) ----
@@ -157,5 +186,19 @@ public static class CombatStateHasher
             WriteEffects(writer, effect.IfFalse);
             WriteEffects(writer, effect.ParryCounterEffects);
         }
+    }
+
+    private static void WriteKungFuSlot(BinaryWriter writer, KungFuSlotSnapshot? slot)
+    {
+        writer.Write(slot is not null);
+        if (slot is null) return;
+        writer.Write(slot.KungFuId);
+        writer.Write(slot.EffectiveName);
+        writer.Write(slot.Level);
+        writer.Write(slot.BreakthroughProgress);
+        writer.Write(slot.BreakthroughTarget);
+        writer.Write(slot.IsSubSlot);
+        writer.Write(slot.IsAltStateActive);
+        writer.Write(slot.EffectiveScalePercent);
     }
 }

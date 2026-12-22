@@ -9,6 +9,7 @@ internal static class Program
 {
     public const ulong DefaultSeed = 202601UL;
     public const int DefaultTurns = 3;
+    public const int DefaultBotRuns = 1000;
 
     public static int Main(string[] args)
     {
@@ -62,37 +63,41 @@ internal enum CliScenario
 {
     Sprint1,
     Sprint2,
+    Sprint3Bot,
 }
 
-internal sealed record CliOptions(ulong Seed, int Turns, string? DataDirectory, bool ShowHelp, CliScenario Scenario)
+internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string? DataDirectory, bool ShowHelp, CliScenario Scenario)
 {
     public const int InvalidArgumentsExitCode = 2;
 
     public const string Usage = """
         Usage: WenJianLu.HeadlessCli [options]
-          --scenario <name>   Scenario to run: sprint1 (default seeded starter combat) or
-                              sprint2 (fixed demo of combo / parry-stagger / insight 60 / ledger)
+          --scenario <name>   Scenario to run: sprint1 (default seeded starter combat),
+                              sprint2 (fixed demo of combo / parry-stagger / insight 60 / ledger), or
+                              sprint3-bot (dual-archetype 4-build deterministic stress simulation)
           --seed <ulong>      Master RNG seed for deterministic combat (default: 202601)
           --turns <int>       Maximum number of full player turns to play, must be >= 1 (default: 3; sprint1 only)
-          --data-dir <path>   Directory holding cards_starter.json + enemies_dummy.json (sprint1) or
-                              cards_sprint2.json + enemies_sprint2.json (sprint2)
+          --runs <int>        Number of simulated combats for sprint3-bot, must be >= 1 (default: 1000)
+          --data-dir <path>   Directory holding godot/Data JSON files
                               (default: auto-detect godot/Data from the current directory upwards)
           -h, --help          Show this help
 
         Examples:
           dotnet run --project src/WenJianLu.HeadlessCli -- --seed 202601 --turns 3
           dotnet run --project src/WenJianLu.HeadlessCli -- --scenario sprint2 --seed 202602
+          dotnet run --project src/WenJianLu.HeadlessCli -- --scenario sprint3-bot --runs 1000 --seed 202603
         """;
 
     public static bool TryParse(string[] args, out CliOptions options, out string? error)
     {
         ulong seed = Program.DefaultSeed;
         int turns = Program.DefaultTurns;
+        int runs = Program.DefaultBotRuns;
         string? dataDirectory = null;
         bool showHelp = false;
         CliScenario scenario = CliScenario.Sprint1;
 
-        options = new CliOptions(seed, turns, null, false, scenario);
+        options = new CliOptions(seed, turns, runs, null, false, scenario);
         error = null;
 
         for (int index = 0; index < args.Length; index++)
@@ -127,7 +132,16 @@ internal sealed record CliOptions(ulong Seed, int Turns, string? DataDirectory, 
                     if (!TryReadValue(args, ref index, name, inlineValue, out string scenarioText, out error)) return false;
                     if (!TryParseScenario(scenarioText, out scenario))
                     {
-                        error = $"invalid --scenario value '{scenarioText}': expected 'sprint1' or 'sprint2'";
+                        error = $"invalid --scenario value '{scenarioText}': expected 'sprint1', 'sprint2', or 'sprint3-bot'";
+                        return false;
+                    }
+                    break;
+
+                case "--runs":
+                    if (!TryReadValue(args, ref index, name, inlineValue, out string runsText, out error)) return false;
+                    if (!int.TryParse(runsText, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out runs) || runs < 1)
+                    {
+                        error = $"invalid --runs value '{runsText}': expected an integer >= 1";
                         return false;
                     }
                     break;
@@ -168,7 +182,7 @@ internal sealed record CliOptions(ulong Seed, int Turns, string? DataDirectory, 
             }
         }
 
-        options = new CliOptions(seed, turns, dataDirectory, showHelp, scenario);
+        options = new CliOptions(seed, turns, runs, dataDirectory, showHelp, scenario);
         return true;
     }
 
@@ -181,6 +195,9 @@ internal sealed record CliOptions(ulong Seed, int Turns, string? DataDirectory, 
                 return true;
             case "sprint2":
                 scenario = CliScenario.Sprint2;
+                return true;
+            case "sprint3-bot":
+                scenario = CliScenario.Sprint3Bot;
                 return true;
             default:
                 scenario = CliScenario.Sprint1;
@@ -217,19 +234,26 @@ internal static class DataDirectoryLocator
     public const string EnemiesFileName = "enemies_dummy.json";
     public const string Sprint2CardsFileName = "cards_sprint2.json";
     public const string Sprint2EnemiesFileName = "enemies_sprint2.json";
+    public const string QingChengCardsFileName = "cards_qingcheng.json";
+    public const string CommonerCardsFileName = "cards_commoner.json";
+    public const string KungFuFileName = "kungfu.json";
 
     public static bool TryResolve(string? explicitDirectory, CliScenario scenario, out string dataDirectory, out string error)
     {
-        string cardsFileName = scenario == CliScenario.Sprint2 ? Sprint2CardsFileName : CardsFileName;
-        string enemiesFileName = scenario == CliScenario.Sprint2 ? Sprint2EnemiesFileName : EnemiesFileName;
+        string[] requiredFiles = scenario switch
+        {
+            CliScenario.Sprint2 => [Sprint2CardsFileName, Sprint2EnemiesFileName],
+            CliScenario.Sprint3Bot => [Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Sprint2EnemiesFileName, KungFuFileName],
+            _ => [CardsFileName, EnemiesFileName],
+        };
 
         if (!string.IsNullOrWhiteSpace(explicitDirectory))
         {
             string fullPath = Path.GetFullPath(explicitDirectory);
-            if (!IsDataDirectory(fullPath, cardsFileName, enemiesFileName))
+            if (!IsDataDirectory(fullPath, requiredFiles))
             {
                 dataDirectory = string.Empty;
-                error = $"'{explicitDirectory}' does not contain both {cardsFileName} and {enemiesFileName}.";
+                error = $"'{explicitDirectory}' does not contain required files: {string.Join(", ", requiredFiles)}.";
                 return false;
             }
 
@@ -246,7 +270,7 @@ internal static class DataDirectoryLocator
             while (current is not null)
             {
                 string candidate = Path.Combine(current.FullName, "godot", "Data");
-                if (IsDataDirectory(candidate, cardsFileName, enemiesFileName))
+                if (IsDataDirectory(candidate, requiredFiles))
                 {
                     dataDirectory = candidate;
                     error = string.Empty;
@@ -257,12 +281,10 @@ internal static class DataDirectoryLocator
         }
 
         dataDirectory = string.Empty;
-        error = $"could not locate godot/Data containing {cardsFileName} and {enemiesFileName} from the current directory or its parents; pass --data-dir <path>.";
+        error = $"could not locate godot/Data containing {string.Join(", ", requiredFiles)} from the current directory or its parents; pass --data-dir <path>.";
         return false;
     }
 
-    private static bool IsDataDirectory(string path, string cardsFileName, string enemiesFileName)
-        => Directory.Exists(path)
-           && File.Exists(Path.Combine(path, cardsFileName))
-           && File.Exists(Path.Combine(path, enemiesFileName));
+    private static bool IsDataDirectory(string path, IReadOnlyList<string> requiredFiles)
+        => Directory.Exists(path) && requiredFiles.All(f => File.Exists(Path.Combine(path, f)));
 }

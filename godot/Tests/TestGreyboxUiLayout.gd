@@ -19,6 +19,7 @@ func _run_checks() -> void:
 		return
 
 	var expected_hash := ""
+	var expected_s3_hash := ""
 	for size in SIZES:
 		var vp := SubViewport.new()
 		vp.size = size
@@ -60,7 +61,35 @@ func _run_checks() -> void:
 				run_hash,
 			])
 
-		failed += _check_bounds(ui, size, "post-demo")
+		failed += _check_bounds(ui, size, "post-sprint2-demo")
+
+		var s3_result: Dictionary = ui.call("RunSprint3DemoAndAssertState")
+		await process_frame
+		await process_frame
+
+		if not s3_result.get("ok", false):
+			failed += 1
+			push_error("Sprint 3 greybox demo assertion failed at %s: %s" % [size, s3_result.get("error", "unknown")])
+		else:
+			var s3_hash: String = str(s3_result.get("stateHash", ""))
+			if s3_hash.is_empty():
+				failed += 1
+				push_error("Sprint 3 greybox demo returned empty stateHash at %s" % [size])
+			elif expected_s3_hash.is_empty():
+				expected_s3_hash = s3_hash
+			elif expected_s3_hash != s3_hash:
+				failed += 1
+				push_error("Non-deterministic Sprint 3 greybox demo hash across viewports: %s vs %s" % [expected_s3_hash, s3_hash])
+
+			print("[WenJianLu] Sprint3GreyboxDemo viewport=%s ok=true kungFu=%s ultimateCast=%s commonerDebt=%s hash=%s" % [
+				size,
+				s3_result.get("kungFuDisplayed", false),
+				s3_result.get("ultimateCast", false),
+				s3_result.get("commonerDebtApplied", false),
+				s3_hash,
+			])
+
+		failed += _check_bounds(ui, size, "post-sprint3-demo")
 
 		vp.queue_free()
 		await process_frame
@@ -70,7 +99,7 @@ func _run_checks() -> void:
 		quit(1)
 		return
 
-	print("[WenJianLu] GreyboxUiLayoutTestPassed viewports=%d hash=%s" % [SIZES.size(), expected_hash])
+	print("[WenJianLu] GreyboxUiLayoutTestPassed viewports=%d sprint2Hash=%s sprint3Hash=%s" % [SIZES.size(), expected_hash, expected_s3_hash])
 	quit(0)
 
 func _check_bounds(ui: Control, size: Vector2i, phase: String) -> int:

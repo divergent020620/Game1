@@ -14,6 +14,7 @@ public sealed class EffectResolver
 
     public EffectResolver()
     {
+        // Sprint 1 + 2 core operations
         Register("DEAL_DAMAGE", new DamageHandler());
         Register("GAIN_BLOCK", new BlockHandler());
         Register("DRAW_CARDS", new DrawHandler());
@@ -28,6 +29,20 @@ public sealed class EffectResolver
         Register("APPLY_STATUS", new ApplyStatusHandler());
         Register("CONDITIONAL", new ConditionalHandler());
         Register("BRANCH_DAMAGE", new BranchDamageHandler());
+
+        // Sprint 3 operations
+        Register("APPLY_DEBT", new ApplyDebtHandler());
+        Register("DOUBLE_DEBT", new DoubleDebtHandler());
+        Register("CONSUME_DEBT_DAMAGE", new ConsumeDebtDamageHandler());
+        Register("HEAL", new HealHandler());
+        Register("GAIN_QI", new GainQiHandler());
+        Register("MODIFY_NEXT_CARD_COST", new ModifyNextCardCostHandler());
+        Register("PULL_CARD", new PullCardHandler());
+        Register("DISCARD_CARDS", new DiscardCardsHandler());
+        Register("CLEANSE_SELF_DEBUFF", new CleanseSelfDebuffHandler());
+        Register("REGISTER_POWER", new RegisterPowerHandler());
+        Register("GRANT_LEDGER_GRUDGE", new GrantLedgerGrudgeHandler());
+        Register("BREAK_ALL_BLOCK", new BreakAllBlockHandler());
     }
 
     public void Register(string opcode, IEffectHandler handler)
@@ -48,12 +63,14 @@ public sealed class EffectResolver
 
     private static int Value(CardEffectDefinition effect, bool upgraded) => upgraded ? effect.Upgraded : effect.Base;
 
+    private static int ScaleFactor(CardEffectDefinition effect, bool upgraded) => upgraded ? effect.ScaleUpgradedFactor : effect.ScaleFactor;
+
     private static void EnqueueEffectsAtFront(CombatActionContext context, IReadOnlyList<CardEffectDefinition> effects,
         string sourceId, int? targetEnemyIndex, bool upgraded)
     {
         for (int i = effects.Count - 1; i >= 0; i--)
         {
-            var action = new EffectAction(effects[i], sourceId, targetEnemyIndex, upgraded, context.ActiveSourceCardId);
+            var action = new EffectAction(effects[i], sourceId, targetEnemyIndex, upgraded, context.ActiveSourceCardId, context.ActiveSourceCard);
             context.EnqueueDerivedAction(action, atFront: true);
         }
     }
@@ -62,15 +79,24 @@ public sealed class EffectResolver
     {
         public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
         {
-            var targetId = context.ResolveTarget(effect.Target, sourceId, targetEnemyIndex);
-            context.DealDamage(sourceId, targetId, Value(effect, upgraded), effect.IgnoreBlock, effect.IgnoreBoneArmor, effect.Hits);
+            var targets = context.ResolveTargets(effect.Target, sourceId, targetEnemyIndex);
+            bool ignoreBone = effect.IgnoreBoneArmor || effect.IncludeBoneArmor;
+            context.DealDamageToTargets(sourceId, targets, Value(effect, upgraded), effect.ScaleBy, ScaleFactor(effect, upgraded),
+                effect.IgnoreBlock, ignoreBone, effect.Hits);
         }
     }
 
     private sealed class BlockHandler : IEffectHandler
     {
         public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
-            => context.GainBlock(context.ResolveTarget(effect.Target, sourceId, targetEnemyIndex), Value(effect, upgraded));
+        {
+            var targets = context.ResolveTargets(effect.Target, sourceId, targetEnemyIndex);
+            foreach (var targetId in targets)
+            {
+                int val = Math.Max(0, Value(effect, upgraded) + context.ComputeDynamicScale(effect.ScaleBy, targetId, ScaleFactor(effect, upgraded)));
+                context.GainBlock(targetId, val);
+            }
+        }
     }
 
     private sealed class DrawHandler : IEffectHandler
@@ -82,7 +108,14 @@ public sealed class EffectResolver
     private sealed class BreakPostureHandler : IEffectHandler
     {
         public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
-            => context.BreakPosture(context.ResolveTarget(effect.Target, sourceId, targetEnemyIndex), Value(effect, upgraded));
+        {
+            var targets = context.ResolveTargets(effect.Target, sourceId, targetEnemyIndex);
+            foreach (var targetId in targets)
+            {
+                int val = Math.Max(0, Value(effect, upgraded) + context.ComputeDynamicScale(effect.ScaleBy, targetId, ScaleFactor(effect, upgraded)));
+                context.BreakPosture(targetId, val);
+            }
+        }
     }
 
     private sealed class GainResourceHandler : IEffectHandler
@@ -95,15 +128,15 @@ public sealed class EffectResolver
     {
         public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
         {
-            var targetId = context.ResolveTarget(effect.Target, sourceId, targetEnemyIndex);
+            var targets = context.ResolveTargets(effect.Target, sourceId, targetEnemyIndex);
             var perStack = upgraded ? effect.PerStackUpgradedBonus : effect.PerStackBonus;
             context.ConsumeResourceDamage(
-                targetId,
+                targets,
                 effect.Resource ?? throw new InvalidOperationException("CONSUME_RESOURCE_DAMAGE requires resource."),
                 Value(effect, upgraded),
                 perStack,
                 effect.IgnoreBlock,
-                effect.IgnoreBoneArmor);
+                effect.IgnoreBoneArmor || effect.IncludeBoneArmor);
         }
     }
 
@@ -137,7 +170,12 @@ public sealed class EffectResolver
         public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
         {
             int? maxCount = effect.Count > 0 ? effect.Count : null;
-            var burned = context.BurnPollutionInHand(maxCount, effect.CardFilter, "BurnPollution");
+            var filter = effect.CardFilter;
+            if ((filter is null || filter.Count == 0) && !string.IsNullOrWhiteSpace(effect.CardId))
+            {
+                filter = [effect.CardId];
+            }
+            var burned = context.BurnPollutionInHand(maxCount, filter, "BurnPollution");
             if (burned.Count > 0 && effect.Then is not null)
             {
                 EnqueueEffectsAtFront(context, effect.Then, sourceId, targetEnemyIndex, upgraded);
@@ -158,9 +196,12 @@ public sealed class EffectResolver
     {
         public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
         {
-            var targetId = context.ResolveTarget(effect.Target, sourceId, targetEnemyIndex);
+            var targets = context.ResolveTargets(effect.Target, sourceId, targetEnemyIndex);
             var status = effect.Status ?? throw new InvalidOperationException("APPLY_STATUS requires status.");
-            context.ApplyStatus(targetId, status, Value(effect, upgraded));
+            foreach (var targetId in targets)
+            {
+                context.ApplyStatus(targetId, status, Value(effect, upgraded));
+            }
         }
     }
 
@@ -186,6 +227,127 @@ public sealed class EffectResolver
             }
         }
     }
+
+    private sealed class ApplyDebtHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+        {
+            var targets = context.ResolveTargets(effect.Target, sourceId, targetEnemyIndex);
+            foreach (var targetId in targets)
+            {
+                int val = Math.Max(0, Value(effect, upgraded) + context.ComputeDynamicScale(effect.ScaleBy, targetId, ScaleFactor(effect, upgraded)));
+                context.ApplyDebt(targetId, val);
+            }
+        }
+    }
+
+    private sealed class DoubleDebtHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+        {
+            var targets = context.ResolveTargets(effect.Target, sourceId, targetEnemyIndex);
+            foreach (var targetId in targets)
+            {
+                context.DoubleDebt(targetId);
+            }
+        }
+    }
+
+    private sealed class ConsumeDebtDamageHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+        {
+            var targets = context.ResolveTargets(effect.Target, sourceId, targetEnemyIndex);
+            int perStack = upgraded ? effect.PerStackUpgradedBonus : effect.PerStackBonus;
+            context.ConsumeDebtDamage(
+                targets,
+                Value(effect, upgraded),
+                perStack,
+                effect.RatioPercent,
+                effect.IgnoreBlock,
+                effect.IgnoreBoneArmor || effect.IncludeBoneArmor,
+                effect.HealPerStack,
+                effect.PostureBreakPerStacks,
+                effect.QiPerStacks);
+        }
+    }
+
+    private sealed class HealHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+        {
+            var targetId = context.ResolveTarget(effect.Target, sourceId, targetEnemyIndex);
+            context.Heal(targetId, Value(effect, upgraded), effect.MaxTriggersPerCombat);
+        }
+    }
+
+    private sealed class GainQiHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+            => context.GainQi(Value(effect, upgraded));
+    }
+
+    private sealed class ModifyNextCardCostHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+        {
+            int delta = effect.CostDelta != 0 ? effect.CostDelta : Value(effect, upgraded);
+            context.ModifyNextCardCost(delta, effect.FilterTag);
+        }
+    }
+
+    private sealed class PullCardHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+        {
+            int count = effect.Count > 0 ? effect.Count : Math.Max(1, Value(effect, upgraded));
+            context.PullCard(effect.Zone, effect.FilterTag, count, effect.CostDelta);
+        }
+    }
+
+    private sealed class DiscardCardsHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+        {
+            int count = effect.Count > 0 ? effect.Count : Math.Max(1, Value(effect, upgraded));
+            context.DiscardCards(count, effect.Then, sourceId, targetEnemyIndex, upgraded);
+        }
+    }
+
+    private sealed class CleanseSelfDebuffHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+            => context.CleanseSelfDebuff(Math.Max(1, Value(effect, upgraded)));
+    }
+
+    private sealed class RegisterPowerHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+        {
+            var powerId = effect.PowerId ?? throw new InvalidOperationException("REGISTER_POWER requires powerId.");
+            string powerName = context.ActiveSourceCard?.NormalState.Name ?? powerId;
+            context.RegisterPower(powerId, powerName, Value(effect, upgraded), effect.Then, upgraded);
+        }
+    }
+
+    private sealed class GrantLedgerGrudgeHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+            => context.GrantLedgerGrudge(Value(effect, upgraded));
+    }
+
+    private sealed class BreakAllBlockHandler : IEffectHandler
+    {
+        public void Resolve(CardEffectDefinition effect, CombatActionContext context, string sourceId, int? targetEnemyIndex, bool upgraded)
+        {
+            var targets = context.ResolveTargets(effect.Target, sourceId, targetEnemyIndex);
+            int cap = Value(effect, upgraded);
+            foreach (var targetId in targets)
+            {
+                context.BreakAllBlock(targetId, cap, effect.IncludeBoneArmor || effect.IgnoreBoneArmor);
+            }
+        }
+    }
 }
 
 public sealed record EffectAction(
@@ -193,19 +355,23 @@ public sealed record EffectAction(
     string SourceId,
     int? TargetEnemyIndex = null,
     bool Upgraded = false,
-    string? SourceCardId = null) : ICombatAction
+    string? SourceCardId = null,
+    CardDefinition? SourceCard = null) : ICombatAction
 {
     public void Execute(CombatActionContext context)
     {
-        var previous = context.ActiveSourceCardId;
+        var previousId = context.ActiveSourceCardId;
+        var previousCard = context.ActiveSourceCard;
         context.ActiveSourceCardId = SourceCardId ?? SourceId;
+        if (SourceCard is not null) context.ActiveSourceCard = SourceCard;
         try
         {
             context.Resolver.Resolve(Effect, context, SourceId, TargetEnemyIndex, Upgraded);
         }
         finally
         {
-            context.ActiveSourceCardId = previous;
+            context.ActiveSourceCardId = previousId;
+            context.ActiveSourceCard = previousCard;
         }
     }
 }

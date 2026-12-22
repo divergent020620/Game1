@@ -29,12 +29,16 @@ public partial class CombatGreyboxController : Control
     private Label? _comboLabel;
     private Button? _resetNormalButton;
     private Button? _resetThresholdButton;
+    private Button? _archetypeQingChengButton;
+    private Button? _archetypeCommonerButton;
 
     private Label? _playerStatsLabel;
     private Label? _playerResourcesLabel;
     private Label? _playerParryLabel;
     private Label? _ledgerStatusLabel;
     private Button? _auditLedgerButton;
+    private Label? _kungFuStatusLabel;
+    private Button? _ultimateButton;
 
     private VBoxContainer? _enemiesContainer;
     private VBoxContainer? _logContainer;
@@ -77,8 +81,14 @@ public partial class CombatGreyboxController : Control
             _resetNormalButton.Pressed -= OnResetNormalPressed;
         if (_resetThresholdButton is not null && GodotObject.IsInstanceValid(_resetThresholdButton))
             _resetThresholdButton.Pressed -= OnResetThresholdPressed;
+        if (_archetypeQingChengButton is not null && GodotObject.IsInstanceValid(_archetypeQingChengButton))
+            _archetypeQingChengButton.Pressed -= OnArchetypeQingChengPressed;
+        if (_archetypeCommonerButton is not null && GodotObject.IsInstanceValid(_archetypeCommonerButton))
+            _archetypeCommonerButton.Pressed -= OnArchetypeCommonerPressed;
         if (_auditLedgerButton is not null && GodotObject.IsInstanceValid(_auditLedgerButton))
             _auditLedgerButton.Pressed -= OnAuditLedgerPressed;
+        if (_ultimateButton is not null && GodotObject.IsInstanceValid(_ultimateButton))
+            _ultimateButton.Pressed -= OnUltimatePressed;
         if (_endTurnButton is not null && GodotObject.IsInstanceValid(_endTurnButton))
             _endTurnButton.Pressed -= OnEndTurnPressed;
 
@@ -343,15 +353,15 @@ public partial class CombatGreyboxController : Control
         mainVBox.AddChild(_topBarPanel);
 
         var topHBox = new HBoxContainer { Name = "TopBarHBox" };
-        topHBox.AddThemeConstantOverride("separation", 14);
+        topHBox.AddThemeConstantOverride("separation", 8);
         _topBarPanel.AddChild(topHBox);
 
-        _titleLabel = new Label { Text = "《问剑录》灰盒战斗验证" };
-        _titleLabel.AddThemeFontSizeOverride("font_size", 18);
+        _titleLabel = new Label { Text = "《问剑录》灰盒验证" };
+        _titleLabel.AddThemeFontSizeOverride("font_size", 15);
         topHBox.AddChild(_titleLabel);
 
         _turnLabel = new Label { Text = "第 1 回合" };
-        _turnLabel.AddThemeFontSizeOverride("font_size", 14);
+        _turnLabel.AddThemeFontSizeOverride("font_size", 13);
         topHBox.AddChild(_turnLabel);
 
         var insightBox = new HBoxContainer();
@@ -359,8 +369,8 @@ public partial class CombatGreyboxController : Control
         insightBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         topHBox.AddChild(insightBox);
 
-        _insightLabel = new Label { Text = "窥真 0/60 [武侠画皮]" };
-        _insightLabel.AddThemeFontSizeOverride("font_size", 13);
+        _insightLabel = new Label { Text = "窥真 0/60 [画皮]" };
+        _insightLabel.AddThemeFontSizeOverride("font_size", 12);
         insightBox.AddChild(_insightLabel);
 
         _insightBar = new ProgressBar
@@ -369,20 +379,28 @@ public partial class CombatGreyboxController : Control
             MaxValue = 100,
             Value = 0,
             ShowPercentage = false,
-            CustomMinimumSize = new Vector2(110, 18),
+            CustomMinimumSize = new Vector2(84, 16),
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
         insightBox.AddChild(_insightBar);
 
-        _comboLabel = new Label { Text = "连招：IDLE" };
-        _comboLabel.AddThemeFontSizeOverride("font_size", 13);
+        _comboLabel = new Label { Text = "连招：待起手" };
+        _comboLabel.AddThemeFontSizeOverride("font_size", 12);
         topHBox.AddChild(_comboLabel);
 
-        _resetNormalButton = new Button { Text = "重开(画皮)", CustomMinimumSize = new Vector2(96, 30) };
+        _archetypeQingChengButton = new Button { Text = "青城剑脉", CustomMinimumSize = new Vector2(76, 28) };
+        _archetypeQingChengButton.Pressed += OnArchetypeQingChengPressed;
+        topHBox.AddChild(_archetypeQingChengButton);
+
+        _archetypeCommonerButton = new Button { Text = "凡人市井", CustomMinimumSize = new Vector2(76, 28) };
+        _archetypeCommonerButton.Pressed += OnArchetypeCommonerPressed;
+        topHBox.AddChild(_archetypeCommonerButton);
+
+        _resetNormalButton = new Button { Text = "画皮局", CustomMinimumSize = new Vector2(66, 28) };
         _resetNormalButton.Pressed += OnResetNormalPressed;
         topHBox.AddChild(_resetNormalButton);
 
-        _resetThresholdButton = new Button { Text = "高窥真局(60)", CustomMinimumSize = new Vector2(108, 30) };
+        _resetThresholdButton = new Button { Text = "高窥真60", CustomMinimumSize = new Vector2(76, 28) };
         _resetThresholdButton.Pressed += OnResetThresholdPressed;
         topHBox.AddChild(_resetThresholdButton);
 
@@ -401,9 +419,18 @@ public partial class CombatGreyboxController : Control
         };
         arenaHBox.AddChild(_playerPanel);
 
-        var playerVBox = new VBoxContainer();
-        playerVBox.AddThemeConstantOverride("separation", 8);
-        _playerPanel.AddChild(playerVBox);
+        var playerScroll = new ScrollContainer
+        {
+            Name = "PlayerScroll",
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        _playerPanel.AddChild(playerScroll);
+
+        var playerVBox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        playerVBox.AddThemeConstantOverride("separation", 6);
+        playerScroll.AddChild(playerVBox);
 
         var playerHeader = new Label { Text = "无名苦力（讨薪人）" };
         playerHeader.AddThemeFontSizeOverride("font_size", 16);
@@ -438,11 +465,31 @@ public partial class CombatGreyboxController : Control
         _auditLedgerButton = new Button
         {
             Text = "【核对账目】(消耗1怨念)",
-            CustomMinimumSize = new Vector2(0, 36),
+            CustomMinimumSize = new Vector2(0, 32),
             FocusMode = FocusModeEnum.All
         };
         _auditLedgerButton.Pressed += OnAuditLedgerPressed;
         playerVBox.AddChild(_auditLedgerButton);
+
+        playerVBox.AddChild(new HSeparator());
+
+        _kungFuStatusLabel = new Label
+        {
+            Text = "丹田内功：未装备",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        };
+        _kungFuStatusLabel.AddThemeFontSizeOverride("font_size", 12);
+        playerVBox.AddChild(_kungFuStatusLabel);
+
+        _ultimateButton = new Button
+        {
+            Text = "1号绝学槽：未装备",
+            CustomMinimumSize = new Vector2(0, 34),
+            FocusMode = FocusModeEnum.All,
+            Disabled = true
+        };
+        _ultimateButton.Pressed += OnUltimatePressed;
+        playerVBox.AddChild(_ultimateButton);
 
         // 2B. Enemies Panel
         _enemiesPanel = new PanelContainer
@@ -638,6 +685,36 @@ public partial class CombatGreyboxController : Control
         _auditLedgerButton!.Disabled = !canAudit;
         _auditLedgerButton.AddThemeStyleboxOverride("normal", GreyboxThemeFactory.CreateLedgerButtonStyle(canAudit, snap.Player.LedgerAuditEmpowerActive));
 
+        // 丹田内功 (Main / Sub + Breakthrough progress)
+        string mainKfText = snap.MainKungFu is { } mk
+            ? $"主修：{mk.EffectiveName} {mk.Level}重" + (mk.BreakthroughTarget > 0 ? $" (突破 {mk.BreakthroughProgress}/{mk.BreakthroughTarget})" : "")
+            : "主修：无";
+        string subKfText = snap.SubKungFu is { } sk
+            ? $"\n辅修：{sk.EffectiveName} {sk.Level}重 ({sk.EffectiveScalePercent}%)"
+            : "\n辅修：无";
+        bool anyKfAlt = (snap.MainKungFu?.IsAltStateActive ?? false) || (snap.SubKungFu?.IsAltStateActive ?? false);
+        _kungFuStatusLabel!.Text = mainKfText + subKfText;
+        _kungFuStatusLabel.AddThemeColorOverride("font_color", anyKfAlt ? GreyboxThemeFactory.KungFuAwakenedAccent : primary);
+
+        // 1 号独立绝学槽
+        if (snap.UltimateSlot is { CardId: not null } ult)
+        {
+            bool canCastUlt = snap.Outcome == CombatOutcome.Ongoing
+                && snap.Phase == CombatPhase.PlayerTurn
+                && ult.IsReady
+                && snap.Player.CurrentQi >= ult.Cost;
+            string cdNote = ult.IsReady ? "就绪" : $"冷却 {ult.CooldownRemaining}T";
+            _ultimateButton!.Text = $"【绝学】{ult.EffectiveName} ({ult.Cost}气 · {cdNote})";
+            _ultimateButton.Disabled = !canCastUlt;
+            _ultimateButton.AddThemeStyleboxOverride("normal", GreyboxThemeFactory.CreateUltimateButtonStyle(canCastUlt, ult.IsReady));
+        }
+        else
+        {
+            _ultimateButton!.Text = "1号绝学槽：未装备";
+            _ultimateButton.Disabled = true;
+            _ultimateButton.AddThemeStyleboxOverride("normal", GreyboxThemeFactory.CreateUltimateButtonStyle(false, false));
+        }
+
         // Rebuild dynamic enemy & hand cards cleanly
         ClearDynamicWidgets();
 
@@ -666,7 +743,8 @@ public partial class CombatGreyboxController : Control
                 enemy.VulnerableTurns,
                 intentText,
                 i == _selectedEnemyIndex,
-                corrupted);
+                corrupted,
+                enemy.Debt);
             _enemyViews.Add(enemyCard);
         }
 
@@ -838,6 +916,109 @@ public partial class CombatGreyboxController : Control
         _selectedEnemyIndex = 0;
         _bridge.StartSprint2InteractiveCombat(202602, initialInsight: 60);
         RefreshView();
+    }
+
+    private void OnArchetypeQingChengPressed()
+    {
+        if (_bridge is null) return;
+        _selectedEnemyIndex = 0;
+        _bridge.StartSprint3ArchetypeCombat("QINGCHENG", seed: 202603, initialInsight: 0);
+        RefreshView();
+    }
+
+    private void OnArchetypeCommonerPressed()
+    {
+        if (_bridge is null) return;
+        _selectedEnemyIndex = 0;
+        _bridge.StartSprint3ArchetypeCombat("COMMONER", seed: 202603, initialInsight: 0);
+        RefreshView();
+    }
+
+    private void OnUltimatePressed()
+    {
+        if (_bridge is null || !_bridge.HasActiveCombat) return;
+        CombatSnapshot snap = _bridge.GetSnapshot();
+        int? target = (snap.UltimateSlot?.RequiresEnemyTarget ?? false) ? _selectedEnemyIndex : null;
+        _bridge.CastUltimate(target);
+        RefreshView();
+    }
+
+    /// <summary>
+    /// Variant-safe Sprint 3 headless verifier called by TestGreyboxUiLayout.gd.
+    /// Verifies QingCheng/Commoner archetype switching, KungFu slot display, Ultimate slot cast, and Enemy Debt display.
+    /// </summary>
+    public Godot.Collections.Dictionary RunSprint3DemoAndAssertState()
+    {
+        var result = new Godot.Collections.Dictionary
+        {
+            ["ok"] = false,
+            ["kungFuDisplayed"] = false,
+            ["ultimateCast"] = false,
+            ["commonerDebtApplied"] = false,
+            ["stateHash"] = "",
+            ["error"] = ""
+        };
+
+        try
+        {
+            if (_bridge is null)
+            {
+                result["error"] = "CombatEventBridge is not initialized.";
+                return result;
+            }
+
+            // 1) Switch to QingCheng archetype -> verify Main/Sub KungFu & Ultimate cast
+            CommandResult rQc = _bridge.StartSprint3ArchetypeCombat("QINGCHENG", seed: 202603, initialInsight: 0);
+            if (!rQc.Accepted)
+            {
+                result["error"] = $"StartSprint3ArchetypeCombat(QINGCHENG) failed: {rQc.RejectionReason}";
+                return result;
+            }
+            _selectedEnemyIndex = 0;
+            RefreshView();
+
+            CombatSnapshot qcSnap = _bridge.GetSnapshot();
+            bool kungFuOk = qcSnap.MainKungFu is not null
+                && qcSnap.SubKungFu is not null
+                && _kungFuStatusLabel!.Text.Contains(qcSnap.MainKungFu.EffectiveName);
+            result["kungFuDisplayed"] = kungFuOk;
+
+            CommandResult rUlt = _bridge.CastUltimate(0);
+            RefreshView();
+            bool ultOk = rUlt.Accepted
+                && rUlt.Events.OfType<UltimateCastEvent>().Any()
+                && !_bridge.GetSnapshot().UltimateSlot!.IsReady;
+            result["ultimateCast"] = ultOk;
+
+            // 2) Switch to Commoner archetype -> kf_jiaofu sub slot applies initial Debt to an enemy
+            CommandResult rSj = _bridge.StartSprint3ArchetypeCombat("COMMONER", seed: 202603, initialInsight: 0);
+            if (!rSj.Accepted)
+            {
+                result["error"] = $"StartSprint3ArchetypeCombat(COMMONER) failed: {rSj.RejectionReason}";
+                return result;
+            }
+            _selectedEnemyIndex = 0;
+            RefreshView();
+
+            bool debtOk = _bridge.GetSnapshot().Enemies.Any(e => e.Debt > 0);
+            result["commonerDebtApplied"] = debtOk;
+
+            string hash = _bridge.ComputeStateHash();
+            result["stateHash"] = hash;
+
+            bool allOk = kungFuOk && ultOk && debtOk;
+            result["ok"] = allOk;
+            if (!allOk)
+            {
+                result["error"] = $"Sprint 3 UI assertion mismatch: kungFu={kungFuOk}, ult={ultOk}, debt={debtOk}";
+            }
+            return result;
+        }
+        catch (Exception ex)
+        {
+            result["error"] = $"{ex.GetType().Name}: {ex.Message}";
+            return result;
+        }
     }
 
     private static CardDefinition CreateInsightGlimpseCard()

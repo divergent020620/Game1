@@ -28,6 +28,10 @@ public sealed class CombatEngine
     private InsightService _insight = new();
     private WageLedgerModule _ledger = new();
     private PostureParryResolver _parry = new();
+    private KungFuManager? _kungFu;
+    private UltimateSlotModule? _ultimate;
+    private IDisposable? _kungFuSubscription;
+    private IDisposable? _powerSubscription;
     private CardCatalog? _cardCatalog;
     private EnemyCatalog? _enemyCatalog;
     private List<CombatEvent>? _batch;
@@ -55,7 +59,9 @@ public sealed class CombatEngine
     public CommandResult StartCombat(ulong masterSeed, IReadOnlyList<CardDefinition> starterDeck, IReadOnlyList<EnemyDefinition> enemies,
         int playerMaxHp = 60, int baseQiPerTurn = 3, int cardsPerTurn = 5,
         int initialInsight = 0, int insightThreshold = 60,
-        CardCatalog? cardCatalog = null, EnemyCatalog? enemyCatalog = null)
+        CardCatalog? cardCatalog = null, EnemyCatalog? enemyCatalog = null,
+        KungFuManager? kungFuManager = null, UltimateSlotModule? ultimateSlot = null,
+        bool isEliteOrBossEncounter = true)
     {
         if (_commandActive) return Reject("A combat command is already resolving.");
         if (_state?.Outcome == CombatOutcome.Ongoing) return Reject("Combat is already running.");
@@ -64,9 +70,16 @@ public sealed class CombatEngine
         if (insightThreshold < 1) return Reject("Invalid insight threshold.");
         if (!AreCardDefinitionsValid(starterDeck) || !AreEnemyDefinitionsValid(enemies))
             return Reject("Invalid card or enemy definition.");
+        if (ultimateSlot?.SlottedUltimate is { } ultDef && !AreCardDefinitionsValid([ultDef]))
+            return Reject("Invalid slotted ultimate card definition.");
 
         return RunCommand(() =>
         {
+            _kungFuSubscription?.Dispose();
+            _kungFuSubscription = null;
+            _powerSubscription?.Dispose();
+            _powerSubscription = null;
+
             _sequence = 0;
             _allEvents.Clear();
             _rng = new RngContext(masterSeed);
@@ -76,6 +89,23 @@ public sealed class CombatEngine
             _insight = new InsightService(initialInsight, insightThreshold);
             _ledger = new WageLedgerModule();
             _parry = new PostureParryResolver();
+            _kungFu = kungFuManager;
+            _ultimate = ultimateSlot;
+
+            // Apply permanent trait MaxHp adjustments before initializing PlayerState.
+            int effectiveMaxHp = playerMaxHp;
+            if (_kungFu is not null)
+            {
+                foreach (var effect in _kungFu.GetActiveRespecTraitEffects("ON_ACQUIRE_PERMANENT"))
+                {
+                    if (string.Equals(effect.Op, "MODIFY_MAX_HP", StringComparison.OrdinalIgnoreCase))
+                    {
+                        effectiveMaxHp += effect.Base;
+                    }
+                }
+                effectiveMaxHp = Math.Max(1, effectiveMaxHp);
+                _kungFu.CheckAndApplyYanhuoPermanentPurify(_insight);
+            }
 
             var cards = starterDeck.Select((definition, i) => new CardInstance(i + 1, definition)).ToList();
             DeckShuffler.Shuffle(cards, _rng.DeckRng);
@@ -89,25 +119,35 @@ public sealed class CombatEngine
             }).ToArray();
             var player = new PlayerState
             {
-                MaxHp = playerMaxHp,
-                Hp = playerMaxHp,
+                MaxHp = effectiveMaxHp,
+                Hp = effectiveMaxHp,
                 BaseQiPerTurn = baseQiPerTurn,
                 CardsPerTurn = cardsPerTurn,
                 Insight = _insight.CurrentInsight,
             };
-            _state = new CombatState(player, runtimeEnemies, new DeckZoneManager(cards), _combo, _insight, _ledger, _parry);
+            _state = new CombatState(player, runtimeEnemies, new DeckZoneManager(cards), _combo, _insight, _ledger, _parry, _kungFu, _ultimate);
             _context = new CombatActionContext(State, _rng, Emit, NextSeq, CheckOutcome, () => _commandActive && _actionExecuting,
-                EnqueueDerivedCore, _combo, _insight, _ledger, _parry, cardCatalog, enemyCatalog)
+                EnqueueDerivedCore, _combo, _insight, _ledger, _parry, cardCatalog, enemyCatalog, _kungFu, _ultimate)
             {
                 Resolver = _resolver,
             };
 
-            Emit(new CombatStartedEvent(NextSeq(), State.TurnNumber, masterSeed, playerMaxHp, new EnemyIdList(runtimeEnemies.Select(e => e.EnemyId))));
+            if (_kungFu is not null)
+            {
+                _kungFuSubscription = _kungFu.BindToEventBus(EventBus, OnKungFuBreakthroughReady, isEliteOrBossEncounter);
+            }
+            _powerSubscription = BindPowerEventBusListeners();
+
+            Emit(new CombatStartedEvent(NextSeq(), State.TurnNumber, masterSeed, effectiveMaxHp, new EnemyIdList(runtimeEnemies.Select(e => e.EnemyId))));
             foreach (var enemy in State.Enemies)
             {
                 InitializeEnemyDualState(enemy);
                 DeclareIntent(enemy);
             }
+
+            // Combat-start KungFu & PermanentTrait effects
+            ApplyCombatStartKungFuAndTraits();
+
             CheckOutcome();
             if (State.Outcome == CombatOutcome.Ongoing) StartPlayerTurn();
         });
@@ -124,11 +164,13 @@ public sealed class CombatEngine
         if (rejection is not null) return Reject(rejection);
         var card = State.Deck.Hand.FirstOrDefault(c => c.InstanceId == cardInstanceId);
         if (card is null) return Reject("Card is not in hand.");
-        if (card.Definition.Unplayable) return Reject("This card cannot be played.");
+        bool whisperTemporarilyPlayable = card.Definition.Id == WhisperCardId && State.Player.WhisperPlayableCost0ThisTurn;
+        if (card.Definition.Unplayable && !whisperTemporarilyPlayable) return Reject("This card cannot be played.");
 
         // Lock the effective face once before any state mutation (dual-state snapshot contract).
         var effectiveState = _insight.GetEffectiveCardState(card.Definition);
-        if (State.Player.CurrentQi < effectiveState.Cost) return Reject("Insufficient qi.");
+        int effectiveCost = ComputeEffectiveCardCost(card.Definition, effectiveState.Cost, out bool discountApplies);
+        if (State.Player.CurrentQi < effectiveCost) return Reject("Insufficient qi.");
         var targetError = ValidateEffectTargets(effectiveState.Effects, targetEnemyIndex);
         if (targetError is not null) return Reject(targetError);
 
@@ -136,9 +178,20 @@ public sealed class CombatEngine
         {
             var comboContext = _combo.EvaluateForPlay(card.Definition);
             _context!.CurrentComboContext = comboContext;
+            _context.ActiveSourceCard = card.Definition;
+            _context.ActiveSourceCardId = card.Definition.Id;
+            _context.LastEffectTargetsHitCount = 0;
+            _context.LastEffectKilledTarget = false;
+            _context.LastEffectTriggeredStaggerBreak = false;
             try
             {
-                int costPaid = effectiveState.Cost;
+                if (discountApplies)
+                {
+                    State.Player.NextCardCostDelta = 0;
+                    State.Player.NextCardCostFilterTag = null;
+                }
+
+                int costPaid = effectiveCost;
                 State.Player.CurrentQi -= costPaid;
                 State.Deck.Move(card, CardZone.Hand, CardZone.Limbo, "Play", Emit, NextSeq, State.TurnNumber);
                 Emit(new CardPlayedEvent(NextSeq(), State.TurnNumber, card.InstanceId, card.Definition.Id, costPaid, targetEnemyIndex));
@@ -146,7 +199,7 @@ public sealed class CombatEngine
                 foreach (var effect in effectiveState.Effects)
                 {
                     _actions.EnqueueTail(new QueuedAction(
-                        new EffectAction(effect, PlayerId, targetEnemyIndex, card.Upgraded, card.Definition.Id),
+                        new EffectAction(effect, PlayerId, targetEnemyIndex, card.Upgraded, card.Definition.Id, card.Definition),
                         0,
                         card.Definition.Id));
                 }
@@ -160,9 +213,18 @@ public sealed class CombatEngine
                     Emit(new ComboStateChangedEvent(NextSeq(), State.TurnNumber, previousStage, newStage, _combo.ChainCount, comboContext.CardRole));
                 }
 
+                // Trigger Sprint 3 KungFu, Power, and Ultimate cooldown hooks after card resolution.
+                if (State.Outcome == CombatOutcome.Ongoing)
+                {
+                    TriggerPostCardPlayHooks(card.Definition, comboContext, newStage, targetEnemyIndex);
+                    ResolveActions();
+                }
+
                 if (State.Deck.Limbo.Contains(card))
                 {
-                    if (card.Definition.ExhaustOnPlay)
+                    bool exhaust = card.Definition.ExhaustOnPlay
+                        || string.Equals(card.Definition.CardType, "POWER", StringComparison.OrdinalIgnoreCase);
+                    if (exhaust)
                         State.Deck.Move(card, CardZone.Limbo, CardZone.ExhaustPile, "ExhaustOnPlay", Emit, NextSeq, State.TurnNumber);
                     else
                         State.Deck.Move(card, CardZone.Limbo, CardZone.DiscardPile, "Resolved", Emit, NextSeq, State.TurnNumber);
@@ -173,6 +235,78 @@ public sealed class CombatEngine
             finally
             {
                 _context!.CurrentComboContext = null;
+                _context.ActiveSourceCard = null;
+                _context.ActiveSourceCardId = null;
+            }
+        });
+    }
+
+    /// <summary>Casts the card equipped in 1 号独立绝学槽 without placing it into draw/hand/discard piles.</summary>
+    public CommandResult CastUltimate(int? targetEnemyIndex = null)
+    {
+        var rejection = ValidatePlayerCommand();
+        if (rejection is not null) return Reject(rejection);
+        if (_ultimate is null || !_ultimate.HasUltimate || _ultimate.SlottedUltimate is null)
+            return Reject("No ultimate card is equipped in the ultimate slot.");
+        if (!_ultimate.IsReady)
+            return Reject($"Ultimate is on cooldown ({_ultimate.CooldownRemaining} turn(s) remaining).");
+
+        var card = _ultimate.SlottedUltimate;
+        var effectiveState = _insight.GetEffectiveCardState(card);
+        int effectiveCost = ComputeEffectiveCardCost(card, effectiveState.Cost, out bool discountApplies);
+        if (State.Player.CurrentQi < effectiveCost) return Reject("Insufficient qi.");
+        var targetError = ValidateEffectTargets(effectiveState.Effects, targetEnemyIndex);
+        if (targetError is not null) return Reject(targetError);
+
+        return RunCommand(() =>
+        {
+            var comboContext = _combo.EvaluateForPlay(card);
+            _context!.CurrentComboContext = comboContext;
+            _context.ActiveSourceCard = card;
+            _context.ActiveSourceCardId = card.Id;
+            _context.LastEffectTargetsHitCount = 0;
+            _context.LastEffectKilledTarget = false;
+            _context.LastEffectTriggeredStaggerBreak = false;
+            try
+            {
+                if (discountApplies)
+                {
+                    State.Player.NextCardCostDelta = 0;
+                    State.Player.NextCardCostFilterTag = null;
+                }
+
+                int costPaid = effectiveCost;
+                State.Player.CurrentQi -= costPaid;
+                _ultimate.OnCast();
+                Emit(new UltimateCastEvent(NextSeq(), State.TurnNumber, card.Id, effectiveState.Name, costPaid, targetEnemyIndex));
+
+                foreach (var effect in effectiveState.Effects)
+                {
+                    _actions.EnqueueTail(new QueuedAction(
+                        new EffectAction(effect, PlayerId, targetEnemyIndex, Upgraded: false, card.Id, card),
+                        0,
+                        card.Id));
+                }
+                ResolveActions();
+
+                int chainBefore = _combo.ChainCount;
+                var (previousStage, newStage) = _combo.AdvanceAfterPlay(card, comboContext);
+                if (previousStage != newStage || chainBefore != _combo.ChainCount)
+                {
+                    Emit(new ComboStateChangedEvent(NextSeq(), State.TurnNumber, previousStage, newStage, _combo.ChainCount, comboContext.CardRole));
+                }
+
+                if (State.Outcome == CombatOutcome.Ongoing)
+                {
+                    TriggerPostCardPlayHooks(card, comboContext, newStage, targetEnemyIndex, reduceUltimateCooldown: false);
+                    ResolveActions();
+                }
+            }
+            finally
+            {
+                _context!.CurrentComboContext = null;
+                _context.ActiveSourceCard = null;
+                _context.ActiveSourceCardId = null;
             }
         });
     }
@@ -189,7 +323,22 @@ public sealed class CombatEngine
             _ledger.TrySpendForAudit(out int spentGrudge);
             Emit(new LedgerGrudgeChangedEvent(NextSeq(), State.TurnNumber, -spentGrudge, _ledger.Grudge, _ledger.MaxGrudge, "AuditLedger"));
             var burned = State.Deck.BurnPollutionInHand(Emit, NextSeq, State.TurnNumber, "AuditLedger");
+            if (burned.Count > 0)
+            {
+                ExecuteInline(() => _context!.OnPollutionBurnedHooks(burned.Count));
+            }
             Emit(new LedgerAuditedEvent(NextSeq(), State.TurnNumber, spentGrudge, burned.Count, _ledger.AuditBonusTrueDamage, WageLedgerModule.DefaultAuditBark));
+
+            // 《人间烟火经》：每次发动工钱账本回复 1 点真气并抽 1 张牌
+            if (_context!.HasActiveKungFuNormal(KungFuManager.YanhuoKungFuId))
+            {
+                ExecuteInline(() =>
+                {
+                    _context.GainQi(1);
+                    _context.DrawCards(1);
+                });
+            }
+
             ResolveActions();
         });
     }
@@ -200,8 +349,10 @@ public sealed class CombatEngine
         if (rejection is not null) return Reject(rejection);
         return RunCommand(() =>
         {
-            // Fixed end-of-turn order: 呓语 damage (truncates on defeat) -> 活卵 counters/hatching -> discard -> enemy turn.
+            // Fixed end-of-turn order: 呓语 damage (truncates on defeat) -> 活卵 counters/hatching -> Sprint 3 end-of-turn hooks -> discard -> enemy turn.
             if (!ResolveHandPollutionAtEndOfTurn()) return;
+            ApplyPlayerTurnEndKungFuAndPowers();
+            if (State.Outcome != CombatOutcome.Ongoing) return;
             State.Deck.DiscardHand(Emit, NextSeq, State.TurnNumber);
             Emit(new TurnEndedEvent(NextSeq(), State.TurnNumber, CombatSide.Player));
             ResolveActions();
@@ -217,23 +368,25 @@ public sealed class CombatEngine
         _ = State; // Combat must have started.
         var definition = card.Definition;
         var effective = _insight.GetEffectiveCardState(definition);
+        int effectiveCost = ComputeEffectiveCardCost(definition, effective.Cost, out _);
         var comboRole = ComboTracker.ParseComboRole(definition.ComboRole);
         var stage = _combo.Stage;
         bool highlightOpener = comboRole == ComboRole.Opener && (stage == ComboStage.Idle || stage == ComboStage.Finished);
         bool highlightChainer = comboRole == ComboRole.Chainer && (stage == ComboStage.Opened || stage == ComboStage.Chained);
         bool highlightFinisher = comboRole == ComboRole.Finisher && stage == ComboStage.Chained;
+        bool unplayable = definition.Unplayable && !(definition.Id == WhisperCardId && State.Player.WhisperPlayableCost0ThisTurn);
 
         return new EffectiveCardView(
             card.InstanceId,
             definition.Id,
             effective.Name,
             effective.FlavorText,
-            effective.Cost,
+            effectiveCost,
             definition.CardType,
             comboRole,
             PostureParryResolver.ParseParryStyle(definition.ParryStyle),
             definition.IsPollution,
-            definition.Unplayable,
+            unplayable,
             _insight.IsCardCorrupted(definition),
             _insight.IsCardPurifyAwakened(definition),
             highlightChainer,
@@ -253,6 +406,330 @@ public sealed class CombatEngine
         if (!_commandActive || _state is null || State.Outcome != CombatOutcome.Ongoing) return false;
         var queued = new QueuedAction(action, _activeTriggerDepth + 1, _activeSourceAction);
         return atFront ? _actions.EnqueueFront(queued) : _actions.EnqueueTail(queued);
+    }
+
+    private void OnKungFuBreakthroughReady(KungFuRuntimeState slot)
+    {
+        EnqueueDerivedCore(new MidCombatBreakthroughAction(slot), atFront: true);
+    }
+
+    private IDisposable BindPowerEventBusListeners()
+    {
+        // 《以疯养剑》: whenever a pollution card is drawn or injected, gain SwordIntent +1.
+        var subInject = EventBus.Subscribe<CardInjectedEvent>(evt =>
+        {
+            if (_state is null || State.Outcome != CombatOutcome.Ongoing) return;
+            if (!BuiltinDefinitions.TryGetCard(evt.CardId, _cardCatalog, out var def) || !def.IsPollution) return;
+            foreach (var power in State.Player.ActivePowers.Where(p => p.PowerId == "power_yifengyangjian"))
+            {
+                if (power.ThenEffects is not null)
+                {
+                    foreach (var eff in power.ThenEffects)
+                        EnqueueDerivedCore(new EffectAction(eff, PlayerId, null, power.Upgraded, power.PowerId), atFront: false);
+                }
+            }
+        });
+        var subDraw = EventBus.Subscribe<CardDrawnEvent>(evt =>
+        {
+            if (_state is null || State.Outcome != CombatOutcome.Ongoing) return;
+            if (!BuiltinDefinitions.TryGetCard(evt.CardId, _cardCatalog, out var def) || !def.IsPollution) return;
+            foreach (var power in State.Player.ActivePowers.Where(p => p.PowerId == "power_yifengyangjian"))
+            {
+                if (power.ThenEffects is not null)
+                {
+                    foreach (var eff in power.ThenEffects)
+                        EnqueueDerivedCore(new EffectAction(eff, PlayerId, null, power.Upgraded, power.PowerId), atFront: false);
+                }
+            }
+        });
+        return new CompositeDisposable(subInject, subDraw);
+    }
+
+    private int ComputeEffectiveCardCost(CardDefinition definition, int baseCost, out bool discountApplies)
+    {
+        discountApplies = false;
+        if (definition.Id == WhisperCardId && State.Player.WhisperPlayableCost0ThisTurn)
+        {
+            return 0;
+        }
+        int cost = baseCost;
+        if (State.Player.NextCardCostDelta != 0)
+        {
+            string? tag = State.Player.NextCardCostFilterTag;
+            bool matches = string.IsNullOrEmpty(tag)
+                || string.Equals(definition.ComboRole, tag, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(definition.CardType, tag, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(definition.Archetype, tag, StringComparison.OrdinalIgnoreCase);
+            if (matches)
+            {
+                discountApplies = true;
+                cost = Math.Max(0, cost + State.Player.NextCardCostDelta);
+            }
+        }
+        return cost;
+    }
+
+    private void ApplyCombatStartKungFuAndTraits()
+    {
+        if (_kungFu is null) return;
+        ExecuteInline(() =>
+        {
+            // 《庄稼把式吐纳》2 重: +4 架势 (sub +2)
+            if (_context!.HasActiveKungFuNormalLevel("kf_tuna", 2))
+            {
+                _context.GainBlock(PlayerId, _context.GetKungFuScaledValue("kf_tuna", 4));
+            }
+            // 《松涛剑诀》1/2 重: +1 剑意
+            if (_context.HasActiveKungFuNormal("kf_songtao"))
+            {
+                _context.GainResource("SWORD_INTENT", _context.GetKungFuScaledValue("kf_songtao", 1));
+            }
+            // Permanent traits ON_COMBAT_START
+            if (_kungFu.HasTrait("trait_sword_tinnitus"))
+            {
+                _context.InjectCard(WhisperCardId, "DRAW_PILE", 1);
+            }
+            if (_kungFu.HasTrait("trait_sharp_abacus"))
+            {
+                foreach (var targetId in _context.ResolveTargets("RANDOM_ENEMY", PlayerId, null))
+                {
+                    _context.ApplyDebt(targetId, 4, "TraitSharpAbacus");
+                }
+            }
+        });
+    }
+
+    private void ApplyTurnStartKungFuAndPowers(bool isFirstTurn)
+    {
+        ExecuteInline(() =>
+        {
+            var p = State.Player;
+            // Delayed next-turn status bonuses
+            if (p.NextTurnGainQi > 0)
+            {
+                int q = p.NextTurnGainQi;
+                p.NextTurnGainQi = 0;
+                _context!.GainQi(q);
+            }
+            if (p.NextTurnStartSwordIntent > 0)
+            {
+                int si = p.NextTurnStartSwordIntent;
+                p.NextTurnStartSwordIntent = 0;
+                _context!.GainResource("SWORD_INTENT", si);
+            }
+            if (p.NextTurnExtraDraw > 0)
+            {
+                int d = p.NextTurnExtraDraw;
+                p.NextTurnExtraDraw = 0;
+                _context!.DrawCards(d);
+            }
+
+            if (_kungFu is not null)
+            {
+                if (isFirstTurn)
+                {
+                    // 《松涛剑诀》首回合额外抽 1 张【起手】牌
+                    if (_context!.HasActiveKungFuNormal("kf_songtao"))
+                    {
+                        _context.PullCard("DRAW_PILE", "OPENER", 1);
+                    }
+                    // 《脚夫行气诀》首回合 +6 架势 & 随机敌人 +3 欠账 (sub scaled)
+                    if (_context.HasActiveKungFuNormal("kf_jiaofu"))
+                    {
+                        _context.GainBlock(PlayerId, _context.GetKungFuScaledValue("kf_jiaofu", 6));
+                        int debt = _context.GetKungFuScaledValue("kf_jiaofu", 3);
+                        foreach (var targetId in _context.ResolveTargets("RANDOM_ENEMY", PlayerId, null))
+                        {
+                            _context.ApplyDebt(targetId, debt, "KungFuJiaofuStart");
+                        }
+                    }
+                    if (_kungFu.HasTrait("trait_brittle_sword"))
+                    {
+                        _context.GainQi(1);
+                    }
+                    if (_kungFu.HasTrait("trait_iron_feet"))
+                    {
+                        _context.DrawCards(1);
+                    }
+                }
+
+                // 《青城紫霞功》2 重: 每回合首张【起手】费用 -1
+                if (_context!.HasActiveKungFuNormalLevel("kf_zixia", 2))
+                {
+                    _context.ModifyNextCardCost(-1, "OPENER");
+                }
+                // 《星彩食髓法》(kf_zixia alt): 每回合真气 +1，抽牌堆塞 1 张呓语
+                if (_context.HasActiveKungFuAlt("kf_zixia"))
+                {
+                    _context.GainQi(_context.GetKungFuScaledValue("kf_zixia", 1));
+                    _context.InjectCard(WhisperCardId, "DRAW_PILE", 1);
+                }
+                // 《松涛剑诀》2 重: 若上回合打过收势，本回合初获得 1 层剑意
+                if (_context.HasActiveKungFuNormalLevel("kf_songtao", 2) && p.FinisherPlayedLastTurn)
+                {
+                    _context.GainResource("SWORD_INTENT", _context.GetKungFuScaledValue("kf_songtao", 1));
+                }
+                // 《松髓蚀骨诀》(kf_songtao alt): 回合初手中无污染则窥真 +2
+                if (_context.HasActiveKungFuAlt("kf_songtao") && State.Deck.Hand.All(c => !c.Definition.IsPollution))
+                {
+                    _context.ModifyInsight(_context.GetKungFuScaledValue("kf_songtao", 2));
+                }
+            }
+
+            // Active turn-start powers (《油盐不进》 / 《死猪不怕开水烫》)
+            foreach (var power in p.ActivePowers)
+            {
+                power.TriggeredThisTurn = false;
+                if (power.PowerId is "power_youyanbujin" or "power_youyanbujin_awaken")
+                {
+                    _context!.GainBlock(PlayerId, power.Value);
+                }
+            }
+        });
+    }
+
+    private void TriggerPostCardPlayHooks(CardDefinition card, ComboContext comboContext, ComboStage newStage, int? targetEnemyIndex, bool reduceUltimateCooldown = true)
+    {
+        var p = State.Player;
+        bool isOpener = comboContext.CardRole == ComboRole.Opener;
+        bool isChainer = comboContext.CardRole == ComboRole.Chainer;
+        bool isFinisher = comboContext.CardRole == ComboRole.Finisher;
+
+        // Track 3-stage combo completion for ultimate cooldown reduction
+        if (reduceUltimateCooldown && newStage == ComboStage.Finished)
+        {
+            _ultimate?.ReduceCooldown(1);
+        }
+
+        if (isFinisher) p.FinisherPlayedThisTurn = true;
+
+        // Track common / commoner cards played for 《工友同心》
+        if (string.Equals(card.Rarity, "COMMON", StringComparison.OrdinalIgnoreCase))
+        {
+            p.CommonCardsPlayedThisTurn++;
+        }
+        if (string.Equals(card.Rarity, "COMMON", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(card.Archetype, "COMMONER", StringComparison.OrdinalIgnoreCase))
+        {
+            p.CommonOrCommonerCardsPlayedThisTurn++;
+        }
+
+        // KungFu hooks on card play
+        if (_kungFu is not null)
+        {
+            if (isOpener)
+            {
+                if (!p.FirstOpenerPlayedThisTurn)
+                {
+                    p.FirstOpenerPlayedThisTurn = true;
+                    // 《青城紫霞功》1/2 重: 每回合首张起手抽 1 张牌 (辅修每2回合生效)
+                    if (_context!.HasActiveKungFuNormal("kf_zixia"))
+                    {
+                        var slot = _kungFu.MainSlot?.Definition.Id == "kf_zixia" ? _kungFu.MainSlot : _kungFu.SubSlot;
+                        if (slot is not null && (!slot.IsSubSlot || State.TurnNumber % 2 == 1))
+                        {
+                            _actions.EnqueueTail(new QueuedAction(new EffectAction(new CardEffectDefinition("DRAW_CARDS", "SELF", 1, 1), PlayerId), 1, "kf_zixia"));
+                        }
+                    }
+                    // 《松髓蚀骨诀》(kf_songtao alt): 首张起手多削 1 定力
+                    if (_context.HasActiveKungFuAlt("kf_songtao") && targetEnemyIndex.HasValue)
+                    {
+                        _actions.EnqueueTail(new QueuedAction(new EffectAction(new CardEffectDefinition("BREAK_POSTURE", "SINGLE_ENEMY", 1, 1), PlayerId, targetEnemyIndex), 1, "kf_songtao"));
+                    }
+                }
+                // 《星彩食髓法》(kf_zixia alt): 所有起手牌额外 +1 剑意
+                if (_context!.HasActiveKungFuAlt("kf_zixia"))
+                {
+                    _actions.EnqueueTail(new QueuedAction(new EffectAction(new CardEffectDefinition("GAIN_RESOURCE", "SELF", 1, 1, resource: "SWORD_INTENT"), PlayerId), 1, "kf_zixia"));
+                }
+            }
+
+            if (isFinisher && !p.FirstFinisherPlayedThisTurn)
+            {
+                p.FirstFinisherPlayedThisTurn = true;
+                if (_context!.HasActiveKungFuAlt("kf_songtao") && targetEnemyIndex.HasValue)
+                {
+                    _actions.EnqueueTail(new QueuedAction(new EffectAction(new CardEffectDefinition("BREAK_POSTURE", "SINGLE_ENEMY", 1, 1), PlayerId, targetEnemyIndex), 1, "kf_songtao"));
+                }
+            }
+
+            // 《无名剑冢录》(kf_wangqing alt): 每打 1 张攻击牌窥真 +1
+            if (string.Equals(card.CardType, "ATTACK", StringComparison.OrdinalIgnoreCase) && _context!.HasActiveKungFuAlt("kf_wangqing"))
+            {
+                _actions.EnqueueTail(new QueuedAction(new EffectAction(new CardEffectDefinition("MODIFY_INSIGHT", "SELF", 1, 1), PlayerId), 1, "kf_wangqing"));
+            }
+        }
+
+        // Registered POWER hooks
+        foreach (var power in p.ActivePowers.ToArray())
+        {
+            if (power.ThenEffects is null) continue;
+            bool shouldFire = power.PowerId switch
+            {
+                "power_yiqiyujian" => comboContext.ChainerTriggered,
+                "power_songfengjianyi" or "power_xingfengguiming" => comboContext.ChainerTriggered,
+                "power_tielv" or "power_tielv_awaken" => comboContext.ChainerTriggered,
+                "power_jianxintongming" or "power_suijingzhishi" => isFinisher && !power.TriggeredThisTurn,
+                "power_gongyoutongxin" => !power.TriggeredThisTurn && p.CommonCardsPlayedThisTurn >= 3,
+                "power_gongyoutongxin_awaken" => p.CommonOrCommonerCardsPlayedThisTurn > 0 && p.CommonOrCommonerCardsPlayedThisTurn % 3 == 0,
+                _ => false,
+            };
+
+            if (!shouldFire) continue;
+            power.TriggeredThisTurn = true;
+            int? powerTarget = targetEnemyIndex ?? FindFirstLivingEnemyIndex();
+            foreach (var eff in power.ThenEffects)
+            {
+                if (eff.Target is "SINGLE_ENEMY" or "ATTACKER" && powerTarget is null) continue;
+                _actions.EnqueueTail(new QueuedAction(new EffectAction(eff, PlayerId, powerTarget, power.Upgraded, power.PowerId), 1, power.PowerId));
+            }
+        }
+    }
+
+    private void ApplyPlayerTurnEndKungFuAndPowers()
+    {
+        ExecuteInline(() =>
+        {
+            // 《人间烟火经》觉醒态: 回合末手中无污染牌时，全体敌人承受等同于其欠账层数的真伤
+            if (_context!.HasActiveKungFuAlt(KungFuManager.YanhuoKungFuId)
+                && State.Deck.Hand.All(c => !c.Definition.IsPollution))
+            {
+                foreach (var enemy in State.Enemies)
+                {
+                    if (State.Outcome != CombatOutcome.Ongoing) return;
+                    if (enemy.Hp > 0 && enemy.Debt > 0)
+                    {
+                        _context.DealDamage(PlayerId, enemy.EnemyId, enemy.Debt, ignoreBlock: true, ignoreBoneArmor: true);
+                    }
+                }
+                CheckOutcome();
+                if (State.Outcome != CombatOutcome.Ongoing) return;
+            }
+
+            // 《童叟无欺·回合末加息》: 若本回合未受到伤害，全体敌人 +3 欠账
+            if (!State.Player.TookDamageThisTurn && State.Player.ActivePowers.Any(p => p.PowerId == "power_tielv_awaken_end"))
+            {
+                foreach (var enemy in State.Enemies)
+                {
+                    if (enemy.Hp > 0) _context.ApplyDebt(enemy.EnemyId, 3, "PowerTielvEndTurn");
+                }
+            }
+
+            // Permanent trait: trait_untainted_mortal (每回合结束窥真 -2)
+            if (_kungFu is not null && _kungFu.HasTrait("trait_untainted_mortal"))
+            {
+                _context.ModifyInsight(-2);
+            }
+        });
+    }
+
+    private int? FindFirstLivingEnemyIndex()
+    {
+        for (int i = 0; i < State.Enemies.Count; i++)
+        {
+            if (State.Enemies[i].Hp > 0) return i;
+        }
+        return null;
     }
 
     private CommandResult RunCommand(Action body)
@@ -283,6 +760,32 @@ public sealed class CombatEngine
         State.Phase = CombatPhase.PlayerTurn;
         State.Player.Block = 0;
         State.Player.CurrentQi = State.Player.BaseQiPerTurn;
+        State.Player.FinisherPlayedLastTurn = State.Player.FinisherPlayedThisTurn;
+        State.Player.FinisherPlayedThisTurn = false;
+        State.Player.FirstAttackUsedThisTurn = false;
+        State.Player.FirstOpenerPlayedThisTurn = false;
+        State.Player.FirstFinisherPlayedThisTurn = false;
+        State.Player.TookDamageThisTurn = false;
+        State.Player.EnemyPollutionNegatedThisTurn = false;
+        State.Player.CommonerDamageBonusThisTurn = 0;
+        State.Player.ImmuneAllDamageThisTurn = false;
+        State.Player.ImmunePollutionThisTurn = false;
+        State.Player.NegatePollutionThisTurn = false;
+        State.Player.NoBlockThisTurn = State.Player.NoBlockNextTurn;
+        State.Player.NoBlockNextTurn = false;
+        State.Player.WhisperPlayableCost0ThisTurn = false;
+        State.Player.CommonCardsPlayedThisTurn = 0;
+        State.Player.CommonOrCommonerCardsPlayedThisTurn = 0;
+        State.Player.NextCardCostDelta = 0;
+        State.Player.NextCardCostFilterTag = null;
+        if (State.Player.WeakTurns > 0) State.Player.WeakTurns--;
+        if (State.Player.VulnerableTurns > 0) State.Player.VulnerableTurns--;
+
+        if (State.TurnNumber > 1)
+        {
+            _ultimate?.OnTurnStart();
+        }
+
         var previousStage = _combo.Stage;
         _combo.ResetTurn();
         _parry.ResetTurn();
@@ -293,6 +796,7 @@ public sealed class CombatEngine
         _context!.CurrentComboContext = null;
         Emit(new TurnStartedEvent(NextSeq(), State.TurnNumber, CombatSide.Player, State.Player.CurrentQi));
         State.Deck.Draw(State.Player.CardsPerTurn, _rng!.DeckRng, Emit, NextSeq, State.TurnNumber);
+        ApplyTurnStartKungFuAndPowers(isFirstTurn: State.TurnNumber == 1);
         ResolveActions();
     }
 
@@ -344,6 +848,7 @@ public sealed class CombatEngine
         }
 
         // 3) Insight crossing the threshold in either direction refreshes living enemies immediately.
+        _kungFu?.CheckAndApplyYanhuoPermanentPurify(_insight);
         bool isCorruptedNow = _insight.IsCorruptedTier;
         if (wasCorruptedBefore != isCorruptedNow)
         {
@@ -369,14 +874,22 @@ public sealed class CombatEngine
 
     private bool ResolveHandPollutionAtEndOfTurn()
     {
+        bool immuneWhisper = _context!.HasActiveKungFuAlt("kf_wangqing")
+            || State.Player.ActivePowers.Any(p => p.PowerId == "power_youyanbujin_awaken");
+        bool preventSoleWhisper = _context.HasActiveKungFuAlt("kf_tuna")
+            && State.Deck.Hand.Count(c => c.Definition.Id == WhisperCardId) == 1;
+
         // 呓语: each copy deals 3 piercing damage; lethal damage truncates egg hatching and discard.
-        foreach (var card in State.Deck.Hand.ToArray())
+        if (!immuneWhisper && !preventSoleWhisper)
         {
-            if (State.Outcome != CombatOutcome.Ongoing) return false;
-            if (card.Definition.Id != WhisperCardId) continue;
-            ExecuteInline(() => _context!.DealDamage(WhisperCardId, PlayerId, WhisperEndTurnDamage, ignoreBlock: true));
-            CheckOutcome();
-            if (State.Outcome != CombatOutcome.Ongoing) return false;
+            foreach (var card in State.Deck.Hand.ToArray())
+            {
+                if (State.Outcome != CombatOutcome.Ongoing) return false;
+                if (card.Definition.Id != WhisperCardId) continue;
+                ExecuteInline(() => _context!.DealDamage(WhisperCardId, PlayerId, WhisperEndTurnDamage, ignoreBlock: true));
+                CheckOutcome();
+                if (State.Outcome != CombatOutcome.Ongoing) return false;
+            }
         }
 
         // 活卵: count held end turns; at 2 it exhausts itself and hatches a 15-HP worm servant.
@@ -418,6 +931,7 @@ public sealed class CombatEngine
         Emit(new TurnStartedEvent(NextSeq(), State.TurnNumber, CombatSide.Enemy, 0));
         foreach (var enemy in State.Enemies)
         {
+            enemy.HadAttackActionThisTurn = false;
             if (enemy.Hp > 0) enemy.Block = 0;
         }
         ResolveActions();
@@ -441,6 +955,7 @@ public sealed class CombatEngine
                 || (!string.IsNullOrWhiteSpace(intent.InjectCardId) && intent.InjectCount > 0);
             if (hitActionNeeded)
             {
+                if (intent.Damage > 0) enemy.HadAttackActionThisTurn = true;
                 for (int hit = 0; hit < hits; hit++)
                 {
                     if (State.Outcome != CombatOutcome.Ongoing) return;
@@ -466,6 +981,30 @@ public sealed class CombatEngine
             ResolveActions();
         }
 
+        // Sprint 3: Enemy turn-end 「拖欠加息」 (+2 Debt when a living enemy with Debt > 0 did not attack this turn)
+        // plus 《算盘心法》 strong interest (+2/+1 when enemy still has Block).
+        if (State.Outcome == CombatOutcome.Ongoing)
+        {
+            ExecuteInline(() =>
+            {
+                foreach (var enemy in State.Enemies)
+                {
+                    if (enemy.Hp <= 0) continue;
+                    if (enemy.Debt > 0 && !enemy.HadAttackActionThisTurn)
+                    {
+                        _context!.ApplyDebt(enemy.EnemyId, 2, "DebtInterest");
+                    }
+                    if (enemy.Block > 0 && _context!.HasActiveKungFuNormal("kf_suanpan"))
+                    {
+                        _context.ApplyDebt(enemy.EnemyId, _context.GetKungFuScaledValue("kf_suanpan", 2), "KungFuSuanpanInterest");
+                    }
+                    enemy.AttackDownThisTurn = 0;
+                    if (enemy.WeakTurns > 0) enemy.WeakTurns--;
+                }
+            });
+            ResolveActions();
+        }
+
         if (State.Outcome != CombatOutcome.Ongoing) return;
         Emit(new TurnEndedEvent(NextSeq(), State.TurnNumber, CombatSide.Enemy));
         ResolveActions();
@@ -478,7 +1017,14 @@ public sealed class CombatEngine
     {
         int count = enemy.Definition.LoopActions.Count;
         if (count == 0) return;
-        enemy.IntentLoopIndex = (enemy.IntentLoopIndex + 1) % count;
+        if (!enemy.IntentLocked)
+        {
+            enemy.IntentLoopIndex = (enemy.IntentLoopIndex + 1) % count;
+        }
+        else
+        {
+            enemy.IntentLocked = false;
+        }
         enemy.CurrentIntent = _insight.GetEffectiveEnemyIntent(enemy.Definition.LoopActions[enemy.IntentLoopIndex]);
         DeclareIntent(enemy);
     }
@@ -535,6 +1081,8 @@ public sealed class CombatEngine
             switch (effect.Target)
             {
                 case "SELF":
+                case "ALL_ENEMIES":
+                case "RANDOM_ENEMY":
                     break;
                 case "SINGLE_ENEMY":
                 case "ATTACKER":
@@ -586,8 +1134,8 @@ public sealed class CombatEngine
         {
             if (effect is null) return false;
             if (!_resolver.Supports(effect.Op)) return false;
-            // MODIFY_INSIGHT may be negative (insight falling back below the threshold); all other ops are non-negative.
-            if (effect.Op != "MODIFY_INSIGHT" && (effect.Base < 0 || effect.Upgraded < 0)) return false;
+            // MODIFY_INSIGHT and MODIFY_NEXT_CARD_COST may carry negative magnitudes.
+            if (effect.Op is not ("MODIFY_INSIGHT" or "MODIFY_NEXT_CARD_COST") && (effect.Base < 0 || effect.Upgraded < 0)) return false;
             if (effect.Hits < 1) return false;
             if (effect.PerStackBonus < 0 || effect.PerStackUpgradedBonus < 0) return false;
             if (effect.CounterReflectPercent is < 0 or > 100) return false;
@@ -657,6 +1205,21 @@ public sealed class CombatEngine
     private sealed record StaggerBreakAction(string EnemyId) : ICombatAction
     {
         public void Execute(CombatActionContext context) => context.ExecuteStaggerBreak(EnemyId);
+    }
+    private sealed record MidCombatBreakthroughAction(KungFuRuntimeState Slot) : ICombatAction
+    {
+        public void Execute(CombatActionContext context) => context.ExecuteKungFuBreakthrough(Slot);
+    }
+
+    private sealed class CompositeDisposable(params IDisposable[] disposables) : IDisposable
+    {
+        private bool _disposed;
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            foreach (var d in disposables) d.Dispose();
+        }
     }
 
     // CombatStartedEvent's list payload needs value equality for record event replay comparisons.

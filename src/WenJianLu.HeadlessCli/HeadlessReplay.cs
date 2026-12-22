@@ -2,6 +2,7 @@ using WenJianLu.Core.Data;
 using WenJianLu.Core.Deck;
 using WenJianLu.Core.Engine;
 using WenJianLu.Core.Events;
+using WenJianLu.Core.Simulation;
 
 namespace WenJianLu.HeadlessCli;
 
@@ -17,9 +18,39 @@ internal static class HeadlessReplay
     private const int MaxCardPlaysPerTurn = 64;
 
     public static int Run(CliOptions options, string dataDirectory)
-        => options.Scenario == CliScenario.Sprint2
-            ? RunSprint2(options, dataDirectory)
-            : RunSprint1(options, dataDirectory);
+        => options.Scenario switch
+        {
+            CliScenario.Sprint2 => RunSprint2(options, dataDirectory),
+            CliScenario.Sprint3Bot => RunSprint3Bot(options, dataDirectory),
+            _ => RunSprint1(options, dataDirectory),
+        };
+
+    private static int RunSprint3Bot(CliOptions options, string dataDirectory)
+    {
+        var sprint2 = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Sprint2CardsFileName));
+        var qc = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.QingChengCardsFileName));
+        var sj = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.CommonerCardsFileName));
+        var merged = JsonDataLoader.MergeCardCatalogs(sprint2, qc, sj);
+        var enemies = JsonDataLoader.LoadEnemiesFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Sprint2EnemiesFileName));
+        var kungFus = KungFuDataLoader.LoadFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.KungFuFileName));
+
+        Console.WriteLine($"[Config] scenario=sprint3-bot seed={options.Seed} runs={options.Runs} dataDir={dataDirectory}");
+        var report = CombatBotRunner.RunSuite(options.Seed, options.Runs, merged, qc, sj, enemies, kungFus);
+
+        foreach (var b in report.Builds)
+        {
+            double winRate = b.Runs > 0 ? (double)b.Wins * 100.0 / b.Runs : 0.0;
+            Console.WriteLine($"  [Build] {b.BuildName,-14} runs={b.Runs} wins={b.Wins} ({winRate:F1}%) losses={b.Losses} timeouts={b.Timeouts} avgTurns={b.AverageTurns:F2} crashes={b.CrashCount} loops={b.InfiniteLoopCount} hash={b.SummaryHash[..16]}");
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("=== Sprint 3 Bot Summary ===");
+        Console.WriteLine($"TotalRuns: {report.TotalRuns}");
+        Console.WriteLine($"TotalCrashes: {report.TotalCrashes}");
+        Console.WriteLine($"TotalInfiniteLoops: {report.TotalInfiniteLoops}");
+        Console.WriteLine($"SuiteSummaryHash: {report.SuiteSummaryHash}");
+        return report.TotalCrashes == 0 && report.TotalInfiniteLoops == 0 ? 0 : 1;
+    }
 
     private static int RunSprint1(CliOptions options, string dataDirectory)
     {

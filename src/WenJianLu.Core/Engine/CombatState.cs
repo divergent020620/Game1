@@ -7,6 +7,30 @@ namespace WenJianLu.Core.Engine;
 
 public enum CombatPhase { NotStarted, PlayerTurn, EnemyTurn, Ended }
 
+public sealed class RegisteredPowerState
+{
+    public RegisteredPowerState(
+        string powerId,
+        string powerName,
+        int value,
+        IReadOnlyList<CardEffectDefinition>? thenEffects,
+        bool upgraded)
+    {
+        PowerId = powerId;
+        PowerName = powerName;
+        Value = value;
+        ThenEffects = thenEffects;
+        Upgraded = upgraded;
+    }
+
+    public string PowerId { get; }
+    public string PowerName { get; }
+    public int Value { get; }
+    public IReadOnlyList<CardEffectDefinition>? ThenEffects { get; }
+    public bool Upgraded { get; }
+    public bool TriggeredThisTurn { get; internal set; }
+}
+
 public sealed class PlayerState
 {
     public int MaxHp { get; internal set; } = 60;
@@ -18,6 +42,41 @@ public sealed class PlayerState
     public int Insight { get; internal set; }
     public int SwordIntent { get; internal set; }
     public int InternalInjury { get; internal set; }
+    public int WeakTurns { get; internal set; }
+    public int VulnerableTurns { get; internal set; }
+    public int Silver { get; internal set; }
+
+    // Sprint 3 per-turn / per-combat runtime tracking
+    internal int DamageTakenCountThisCombat { get; set; }
+    internal int BurnedPollutionCountThisCombat { get; set; }
+    internal bool TookDamageThisTurn { get; set; }
+    internal bool FirstAttackUsedThisTurn { get; set; }
+    internal bool FirstOpenerPlayedThisTurn { get; set; }
+    internal bool FirstFinisherPlayedThisTurn { get; set; }
+    internal bool FinisherPlayedThisTurn { get; set; }
+    internal bool FinisherPlayedLastTurn { get; set; }
+    internal bool EnemyPollutionNegatedThisTurn { get; set; }
+    internal bool PollutionDamageImmunityUsedThisCombat { get; set; }
+    internal int NextCardCostDelta { get; set; }
+    internal string? NextCardCostFilterTag { get; set; }
+    internal int NextChainerDamageBonus { get; set; }
+    internal int NextChainerPostureBreakBonus { get; set; }
+    internal int NextFinisherDamagePercentBonus { get; set; }
+    internal int CommonerDamageBonusThisTurn { get; set; }
+    internal bool ImmuneAllDamageThisTurn { get; set; }
+    internal bool ImmunePollutionThisTurn { get; set; }
+    internal bool NegatePollutionThisTurn { get; set; }
+    internal bool NoBlockNextTurn { get; set; }
+    internal bool NoBlockThisTurn { get; set; }
+    internal int NextTurnExtraDraw { get; set; }
+    internal int NextTurnGainQi { get; set; }
+    internal int NextTurnStartSwordIntent { get; set; }
+    internal bool PreventInsightReductionCombat { get; set; }
+    internal bool WhisperPlayableCost0ThisTurn { get; set; }
+    internal int CommonCardsPlayedThisTurn { get; set; }
+    internal int CommonOrCommonerCardsPlayedThisTurn { get; set; }
+    internal Dictionary<string, int> HealTriggersByCardId { get; } = new(StringComparer.Ordinal);
+    internal List<RegisteredPowerState> ActivePowers { get; } = new();
 }
 
 public sealed class EnemyState
@@ -47,14 +106,19 @@ public sealed class EnemyState
     public EnemyIntentDefinition CurrentIntent { get; internal set; }
     public bool IsStunned { get; internal set; }
     public int VulnerableTurns { get; internal set; }
+    public int WeakTurns { get; internal set; }
+    public int AttackDownThisTurn { get; internal set; }
+    public bool IntentLocked { get; internal set; }
     public int BoneArmor { get; internal set; }
     public int InternalInjury { get; internal set; }
+    public int Debt { get; internal set; }
     public string EffectiveName { get; internal set; }
     public bool IsCorruptedTier { get; internal set; }
     public bool IsAlive => Hp > 0;
 
     internal bool DeathRecorded { get; set; }
     internal bool StaggerBreakQueued { get; set; }
+    internal bool HadAttackActionThisTurn { get; set; }
 }
 
 public sealed class CombatState
@@ -63,7 +127,7 @@ public sealed class CombatState
 
     internal CombatState(PlayerState player, IReadOnlyList<EnemyState> enemies, DeckZoneManager deck,
         ComboTracker? combo = null, InsightService? insight = null, WageLedgerModule? ledger = null,
-        PostureParryResolver? parry = null)
+        PostureParryResolver? parry = null, KungFuManager? kungFu = null, UltimateSlotModule? ultimate = null)
     {
         Player = player;
         _enemies = enemies.ToList();
@@ -73,6 +137,8 @@ public sealed class CombatState
         Insight = insight ?? new InsightService();
         Ledger = ledger ?? new WageLedgerModule();
         Parry = parry ?? new PostureParryResolver();
+        KungFu = kungFu;
+        Ultimate = ultimate;
     }
 
     public int TurnNumber { get; internal set; } = 1;
@@ -86,12 +152,29 @@ public sealed class CombatState
     internal InsightService Insight { get; }
     internal WageLedgerModule Ledger { get; }
     internal PostureParryResolver Parry { get; }
+    internal KungFuManager? KungFu { get; }
+    internal UltimateSlotModule? Ultimate { get; }
 
     internal void AddEnemy(EnemyState enemy) => _enemies.Add(enemy);
 
     internal CombatSnapshot Snapshot()
     {
         var parries = Parry.ActiveStances;
+        UltimateSlotSnapshot? ultimateSnap = null;
+        if (Ultimate is not null)
+        {
+            var raw = Ultimate.GetSnapshot();
+            if (Ultimate.SlottedUltimate is { } ultCard)
+            {
+                var eff = Insight.GetEffectiveCardState(ultCard);
+                ultimateSnap = raw with { EffectiveName = eff.Name, Cost = eff.Cost };
+            }
+            else
+            {
+                ultimateSnap = raw;
+            }
+        }
+
         return new(
             TurnNumber,
             Phase,
@@ -128,13 +211,19 @@ public sealed class CombatState
                 e.VulnerableTurns,
                 e.BoneArmor,
                 e.InternalInjury,
-                e.BaseMaxPosture)).ToArray()),
+                e.BaseMaxPosture,
+                e.Debt)).ToArray()),
             Copy(Deck.DrawPile),
             Copy(Deck.Hand),
             Copy(Deck.Limbo),
             Copy(Deck.DiscardPile),
             Copy(Deck.ExhaustPile),
-            Combo.GetSnapshot());
+            Combo.GetSnapshot(),
+            KungFu?.GetSlotSnapshot(isSubSlot: false, Insight),
+            KungFu?.GetSlotSnapshot(isSubSlot: true, Insight),
+            KungFu is null ? Array.Empty<string>() : KungFu.PermanentTraitIds,
+            ultimateSnap,
+            Array.AsReadOnly(Player.ActivePowers.Select(p => p.PowerId).ToArray()));
     }
 
     private static IReadOnlyList<CardInstanceSnapshot> Copy(IReadOnlyList<CardInstance> cards)
@@ -174,7 +263,8 @@ public sealed record EnemySnapshot(
     int VulnerableTurns,
     int BoneArmor,
     int InternalInjury,
-    int BaseMaxPosture);
+    int BaseMaxPosture,
+    int Debt = 0);
 
 public sealed record CombatSnapshot(
     int TurnNumber,
@@ -187,7 +277,12 @@ public sealed record CombatSnapshot(
     IReadOnlyList<CardInstanceSnapshot> Limbo,
     IReadOnlyList<CardInstanceSnapshot> DiscardPile,
     IReadOnlyList<CardInstanceSnapshot> ExhaustPile,
-    ComboSnapshot Combo);
+    ComboSnapshot Combo,
+    KungFuSlotSnapshot? MainKungFu = null,
+    KungFuSlotSnapshot? SubKungFu = null,
+    IReadOnlyList<string>? PermanentTraitIds = null,
+    UltimateSlotSnapshot? UltimateSlot = null,
+    IReadOnlyList<string>? ActivePowerIds = null);
 
 /// <summary>Read-only, pre-resolved card face for CLI and presentation layers (no dual-state rules on the UI side).</summary>
 public sealed record EffectiveCardView(
