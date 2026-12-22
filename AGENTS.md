@@ -55,7 +55,7 @@ Godot_v4.8-stable_mono_win64_console.exe --headless --path . --quit
 
 - 项目级 OpenSpec 配置：`openspec/config.yaml`，工作语言为简体中文（`zh-CN`）。
 - 重大功能开发优先采用 OpenSpec 提案 → 规范 → 设计 → 任务 → 实施流程；实施与策划案、架构边界和既有规范保持一致。
-- 项目技能位于 `.agents/skills/`，并同步到 `.claude/skills/`。当前目录含 **7 个 OpenSpec 技能、13 个通用游戏开发技能、9 个 Godot 4 技能、1 个跨会话交接技能（`handoff`）**；技能清单及锁定信息见根目录 `skills-lock.json`。
+- 项目技能位于 `.agents/skills/`，并同步到 `.claude/skills/`。当前目录含 **7 个 OpenSpec 技能、15 个通用游戏开发技能、10 个 Godot 4 技能、1 个跨会话交接技能（`handoff`）**；技能清单及锁定信息见根目录 `skills-lock.json`。
 
 ## 5. 多 Agent 委托与分工规范
 

@@ -9,8 +9,8 @@
 ## 1. 推荐调用技能（Suggested Skills）
 
 本仓库已在 `.agents/skills/`（同步至 `.claude/skills/`）内置项目技能（含本次新增的 `handoff`），下个会话按任务方向直接调用：
-- **初始界面 / 破庙 / 地图 / 商店重构（Phase 3，单位首选）**：`game-ui-ux`、`godot-ui-control`、`godot-csharp`
-- **战斗扇形手牌 / 演出队列 / 打击感（Phase 2，单位首选）**：`game-feel`、`godot-animation`、`godot-shaders`
+- **初始界面 / 破庙 / 地图 / 商店重构（Phase 3，单位首选）**：`game-ui-ux`、`godot-ui-control`、`godot-ui-rich-text`、`game-visuals`、`godot-csharp`
+- **战斗扇形手牌 / 演出队列 / 打击感（Phase 2，单位首选）**：`game-feel`、`input-systems`、`game-visuals`、`godot-animation`、`godot-shaders`
 - **美术画风定调 / Prompt 精修**：`create-game-assets`
 - **规范提案与下次交接**：`openspec`、`handoff`
 

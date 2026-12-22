@@ -56,6 +56,14 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "game-visuals": {
+      "commit": "2edd54a2af7234030770e862b155057df79988be",
+      "computedHash": "b20e36f0b1843471873bd8f64bb85989d5ba5c55001750a9fd138454216d822b",
+      "installMode": "copy",
+      "skillPath": "skills/disciplines/game-visuals/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
     "godot-animation": {
       "commit": "2edd54a2af7234030770e862b155057df79988be",
       "computedHash": "a57e32bbffee7f58e9ad38dd3466fc9c66852080a1e804d2acbff40936965f48",
@@ -119,12 +127,28 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "godot-ui-rich-text": {
+      "commit": "db004d74c40686ca2f7a35fe067b119a9cda593e",
+      "computedHash": "fcf7d511e8ad9b28e3046c07f235a07dc95bb9de8e9c121fdaf306dbce92a943",
+      "installMode": "copy",
+      "skillPath": "skills/godot-ui-rich-text/SKILL.md",
+      "source": "thedivergentai/Game-Dev-Agentic-Skills",
+      "sourceType": "github"
+    },
     "handoff": {
       "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
       "computedHash": "1b0bcb3a4fc86b2fd3ced50146d519ae7a244097b56c9ae5c806e81654fddafb",
       "installMode": "copy",
       "skillPath": "skills/productivity/handoff/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "input-systems": {
+      "commit": "2edd54a2af7234030770e862b155057df79988be",
+      "computedHash": "cd3ba91871c053ef9847837024f83eb9153d3d44af8f830bb77b74a714da502e",
+      "installMode": "copy",
+      "skillPath": "skills/disciplines/input-systems/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
     "procedural-gen": {
