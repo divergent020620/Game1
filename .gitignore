@@ -10,3 +10,5 @@ TestResults/
 .godot/
 **/.godot/
 *.tmp
+
+__pycache__/
