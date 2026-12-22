@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14181e"/>
+      <stop offset="52%" stop-color="#272c31"/>
+      <stop offset="100%" stop-color="#191614"/>
+    </linearGradient>
+    <radialGradient id="moonGlow" cx="50%" cy="28%" r="36%">
+      <stop offset="0%" stop-color="#e8dec6" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#9aa8a6" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#14181e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lanternGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e85b3c" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#e85b3c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d1b18"/>
+      <stop offset="100%" stop-color="#0d0c0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <rect width="1280" height="720" fill="url(#moonGlow)"/>
+  <circle cx="640" cy="185" r="56" fill="#ebe1cc" opacity="0.24"/>
+  <!-- Far misty Qingcheng peaks -->
+  <path d="M0,430 L130,270 L260,340 L420,210 L590,320 L740,220 L920,330 L1090,235 L1280,360 L1280,520 L0,520 Z" fill="#1b2025" opacity="0.82"/>
+  <path d="M0,470 L180,330 L340,410 L520,295 L690,385 L880,300 L1080,390 L1280,325 L1280,540 L0,540 Z" fill="#15181c" opacity="0.9"/>
+  <!-- Taoist mountain gate silhouette -->
+  <g fill="#101215" opacity="0.95">
+    <path d="M470,455 L470,295 L810,295 L810,455 L768,455 L768,340 L512,340 L512,455 Z"/>
+    <path d="M415,305 Q640,248 865,305 L830,322 Q640,282 450,322 Z"/>
+    <path d="M448,268 Q640,220 832,268 L802,284 Q640,250 478,284 Z"/>
+  </g>
+  <!-- Subtle crimson gate lanterns -->
+  <circle cx="520" cy="355" r="38" fill="url(#lanternGlow)"/>
+  <circle cx="760" cy="355" r="38" fill="url(#lanternGlow)"/>
+  <rect x="513" y="343" width="14" height="22" rx="6" fill="#d94534" opacity="0.9"/>
+  <rect x="753" y="343" width="14" height="22" rx="6" fill="#d94534" opacity="0.9"/>
+  <!-- Twisted pine branches framing top corners -->
+  <path d="M0,120 Q120,165 240,145 Q170,190 90,190 Q150,215 215,205 Q120,240 0,225 Z" fill="#0d1013" opacity="0.88"/>
+  <path d="M1280,105 Q1150,155 1030,140 Q1110,185 1190,185 Q1135,212 1065,205 Q1165,235 1280,220 Z" fill="#0d1013" opacity="0.88"/>
+  <!-- Stone courtyard battle stage floor -->
+  <path d="M0,458 L1280,458 L1280,720 L0,720 Z" fill="url(#floor)"/>
+  <line x1="0" y1="458" x2="1280" y2="458" stroke="#5c5346" stroke-width="2" opacity="0.45"/>
+  <ellipse cx="290" cy="520" rx="145" ry="24" fill="#000000" opacity="0.48"/>
+  <ellipse cx="920" cy="520" rx="235" ry="28" fill="#000000" opacity="0.48"/>
+  <!-- Low ink mist band -->
+  <rect x="0" y="425" width="1280" height="58" fill="#cfd6d2" opacity="0.06"/>
+</svg>

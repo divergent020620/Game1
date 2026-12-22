@@ -336,4 +336,6 @@ public sealed record EffectiveCardView(
     int PreviewBlock = 0,
     int BaseBlock = 0,
     int PreviewPostureBreak = 0,
-    string PreviewSummary = "");
+    string PreviewSummary = "",
+    string RulesDescription = "",
+    IReadOnlyList<string>? KeywordIds = null);

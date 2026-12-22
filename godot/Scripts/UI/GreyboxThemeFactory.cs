@@ -56,17 +56,53 @@ public static class GreyboxThemeFactory
 
     public static StyleBoxFlat CreatePanelStyle(bool isCorruptedTier, bool highlighted = false)
     {
-        Color bg = isCorruptedTier ? EldritchPanel : PaperPanel;
+        Color bg = isCorruptedTier ? new Color("221017", 0.88f) : new Color("1b1917", 0.86f);
         Color border = highlighted
             ? (isCorruptedTier ? GoldFlameAccent : CyanInkAccent)
-            : (isCorruptedTier ? EldritchBorder : PaperBorder);
+            : (isCorruptedTier ? EldritchBorder : new Color("6e6253"));
 
         return CreateBox(
             bg: bg,
             border: border,
             borderWidth: highlighted ? 3 : 2,
-            cornerRadius: 6,
-            contentMargin: 10);
+            cornerRadius: 8,
+            contentMargin: 8);
+    }
+
+    public static StyleBoxFlat CreateStageUnitStyle(bool isCorruptedTier, bool highlighted = false, bool isStunned = false)
+    {
+        Color bg = isStunned
+            ? new Color("3b2410", 0.72f)
+            : (isCorruptedTier ? new Color("1f0d15", 0.62f) : new Color("121518", 0.58f));
+        Color border = highlighted
+            ? GoldFlameAccent
+            : isStunned
+                ? CrimsonFlameAccent
+                : (isCorruptedTier ? new Color("9e2a3b", 0.8f) : new Color("5c5346", 0.65f));
+
+        return CreateBox(
+            bg: bg,
+            border: border,
+            borderWidth: highlighted || isStunned ? 3 : 2,
+            cornerRadius: 10,
+            contentMargin: 6);
+    }
+
+    public static StyleBoxFlat CreateQiBadgeStyle(bool canAfford, bool isCorruptedTier)
+    {
+        Color bg = canAfford
+            ? (isCorruptedTier ? new Color("5e172a") : new Color("124447"))
+            : new Color("2d2a28");
+        Color border = canAfford
+            ? (isCorruptedTier ? CrimsonFlameAccent : CyanInkAccent)
+            : new Color("69625c");
+
+        return CreateBox(
+            bg: bg,
+            border: border,
+            borderWidth: 2,
+            cornerRadius: 14,
+            contentMargin: 3);
     }
 
     public static StyleBoxFlat CreateCardStyle(CardVisualStyle style, bool isCorruptedTier)

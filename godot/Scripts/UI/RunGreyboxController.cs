@@ -31,7 +31,9 @@ public partial class RunGreyboxController : Control
 
     private Label? _statusLabel;
     private Button? _deckToggleButton;
+    private Button? _helpButton;
     private Button? _returnTempleButton;
+    private TutorialOverlayControl? _tutorialOverlay;
     private Button? _restartQcButton;
     private Button? _restartSjButton;
     private bool _showDeckInspector;
@@ -233,6 +235,10 @@ public partial class RunGreyboxController : Control
         _deckToggleButton.Pressed += OnDeckTogglePressed;
         topHBox.AddChild(_deckToggleButton);
 
+        _helpButton = new Button { Text = "指引[?]", CustomMinimumSize = new Vector2(64, 28) };
+        _helpButton.Pressed += () => _tutorialOverlay?.OpenAtStep(0);
+        topHBox.AddChild(_helpButton);
+
         _returnTempleButton = new Button { Text = "返回破庙", CustomMinimumSize = new Vector2(84, 28), Visible = false };
         _returnTempleButton.Pressed += OnReturnTemplePressed;
         topHBox.AddChild(_returnTempleButton);
@@ -278,6 +284,9 @@ public partial class RunGreyboxController : Control
             Visible = false
         };
         _contentPanel.AddChild(_embeddedCombatHost);
+
+        _tutorialOverlay = new TutorialOverlayControl { Name = "RunTutorialOverlay" };
+        AddChild(_tutorialOverlay);
 
         UpdateTopBarModeButtons();
     }

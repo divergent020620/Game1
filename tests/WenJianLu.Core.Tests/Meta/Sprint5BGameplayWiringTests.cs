@@ -187,4 +187,30 @@ public sealed class Sprint5BGameplayWiringTests
         Assert.Equal(3, restored.State.MaxPotionSlots);
         Assert.Equal(1, restored.State.FreeMarketRefreshRemaining);
     }
+
+    [Fact]
+    public void EffectiveCardView_GeneratesFullChineseRulesDescriptionAndKeywords()
+    {
+        var (_, merged, _, _, enemies, _, _) = LoadAll();
+        var bajian = merged.CardsById["qc_bajian"];
+        var tingfeng = merged.CardsById["qc_tingfeng"];
+        var dummy = enemies.EnemiesById["enemy_01_sword_boy"];
+
+        var engine = new CombatEngine();
+        engine.StartCombat(202655UL, [bajian, tingfeng], [dummy], cardCatalog: merged, enemyCatalog: enemies);
+        var snap = engine.GetSnapshot();
+
+        var bajianInst = snap.Hand.First(c => c.Definition.Id == "qc_bajian");
+        var bajianView = engine.GetEffectiveCardView(bajianInst, 0);
+        Assert.Contains("伤害", bajianView.RulesDescription);
+        Assert.Contains("剑意", bajianView.RulesDescription);
+        Assert.NotNull(bajianView.KeywordIds);
+        Assert.Contains("QI", bajianView.KeywordIds!);
+        Assert.Contains("OPENER", bajianView.KeywordIds!);
+
+        var tingfengInst = snap.Hand.First(c => c.Definition.Id == "qc_tingfeng");
+        var tingfengView = engine.GetEffectiveCardView(tingfengInst, 0);
+        Assert.Contains("柔劲招架", tingfengView.RulesDescription);
+        Assert.Contains("SOFT_PARRY", tingfengView.KeywordIds!);
+    }
 }

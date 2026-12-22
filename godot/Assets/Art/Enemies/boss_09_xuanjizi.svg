@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 640" width="480" height="640">
+  <defs>
+    <radialGradient id="eAura" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#5e247a" stop-opacity="0.45"/>
+      <stop offset="72%" stop-color="#141013" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0a0809" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="480" height="640" fill="url(#eAura)"/>
+  <ellipse cx="245" cy="585" rx="125" ry="22" fill="#000000" opacity="0.55"/>
+  <circle cx="242" cy="182" r="105" fill="none" stroke="#ffb703" stroke-width="3" stroke-dasharray="12,8" opacity="0.75"/><ellipse cx="242" cy="110" rx="68" ry="26" fill="#2e1238" stroke="#e63946" stroke-width="3"/><circle cx="242" cy="110" r="14" fill="#ffb703"/><circle cx="242" cy="110" r="6" fill="#120914"/>
+  <!-- Facing-left Taoist/Wuxia robe body -->
+  <path d="M200,215 Q160,335 155,555 L340,555 Q348,340 295,215 Z" fill="#141b2d" stroke="#d977ff" stroke-width="3"/>
+  <path d="M220,225 L265,225 L210,415 L175,380 Z" fill="#101114" opacity="0.5"/>
+  <!-- Head facing left -->
+  <ellipse cx="242" cy="182" rx="30" ry="34" fill="#d6cbb8"/>
+  <path d="M214,148 L242,108 L270,148 Z" fill="#0d1220" stroke="#ffb703" stroke-width="3"/>
+  <!-- Eerie eyes facing left -->
+  <circle cx="228" cy="182" r="4" fill="#d977ff"/>
+  <circle cx="244" cy="182" r="3" fill="#d977ff" opacity="0.7"/>
+</svg>

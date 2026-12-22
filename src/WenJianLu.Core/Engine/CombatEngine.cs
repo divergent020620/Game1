@@ -456,7 +456,7 @@ public sealed class CombatEngine
         bool highlightFinisher = comboRole == ComboRole.Finisher && stage == ComboStage.Chained;
         bool unplayable = definition.Unplayable && !(definition.Id == WhisperCardId && State.Player.WhisperPlayableCost0ThisTurn);
 
-        var (baseDmg, previewDmg, hits, baseBlk, previewBlk, postureBreak, previewSummary) =
+        var (baseDmg, previewDmg, hits, baseBlk, previewBlk, postureBreak, previewSummary, rulesDescription, keywordIds) =
             ComputeCardPreview(definition, effective, card.Upgraded, highlightFinisher, previewTargetEnemyIndex);
 
         string displayName = card.Upgraded ? $"{effective.Name}+" : effective.Name;
@@ -486,7 +486,9 @@ public sealed class CombatEngine
             previewBlk,
             baseBlk,
             postureBreak,
-            previewSummary);
+            previewSummary,
+            rulesDescription,
+            keywordIds);
     }
 
     /// <summary>Only synchronous event listeners inside an active resolution may inject derived actions.</summary>
@@ -1423,7 +1425,7 @@ public sealed class CombatEngine
         });
     }
 
-    private (int BaseDamage, int PreviewDamage, int Hits, int BaseBlock, int PreviewBlock, int PostureBreak, string Summary)
+    private (int BaseDamage, int PreviewDamage, int Hits, int BaseBlock, int PreviewBlock, int PostureBreak, string Summary, string RulesDescription, IReadOnlyList<string> KeywordIds)
         ComputeCardPreview(
             CardDefinition definition,
             CardStateDefinition effective,
@@ -1472,78 +1474,160 @@ public sealed class CombatEngine
             }
         }
 
-        int previewDmg = baseDmg;
-        if (previewDmg > 0)
-        {
-            if (highlightFinisher && State.Player.SwordIntent > 0)
-            {
-                previewDmg += State.Player.SwordIntent * 3;
-            }
-
-            if (highlightFinisher)
-            {
-                previewDmg = (int)Math.Floor(previewDmg * 1.5);
-            }
-
-            if (State.Player.WeakTurns > 0)
-            {
-                previewDmg = Math.Max(1, (int)Math.Floor(previewDmg * 0.75));
-            }
-
-            EnemyState? target = null;
-            if (previewTargetEnemyIndex.HasValue
-                && previewTargetEnemyIndex.Value >= 0
-                && previewTargetEnemyIndex.Value < State.Enemies.Count)
-            {
-                target = State.Enemies[previewTargetEnemyIndex.Value];
-            }
-
-            if (target is { Hp: > 0 } && (target.IsStunned || target.VulnerableTurns > 0))
-            {
-                previewDmg = (int)Math.Floor(previewDmg * 1.5);
-            }
-
-            if (_ledger.AuditEmpowerActive)
-            {
-                previewDmg += _ledger.AuditBonusTrueDamage;
-            }
-        }
-
+        int previewDmg = ScalePreviewDamage(baseDmg, highlightFinisher, previewTargetEnemyIndex);
         int previewBlk = State.Player.NoBlockThisTurn ? 0 : baseBlk;
 
         var parts = new List<string>(4);
-        if (previewDmg > 0)
-        {
-            parts.Add(hits > 1 ? $"伤 {previewDmg}×{hits}" : $"伤 {previewDmg}");
-        }
-        if (baseBlk > 0)
-        {
-            parts.Add($"架势 {previewBlk}");
-        }
-        if (postureBreak > 0)
-        {
-            parts.Add($"破定 {postureBreak}");
-        }
-        if (debtApply > 0)
-        {
-            parts.Add($"欠账+{debtApply}");
-        }
-        if (drawCards > 0)
-        {
-            parts.Add($"抽 {drawCards}");
-        }
-        if (insightDelta != 0)
-        {
-            parts.Add(insightDelta > 0 ? $"窥真+{insightDelta}" : $"窥真{insightDelta}");
-        }
-        if (definition.ParryStyle is "SOFT" or "HARD")
-        {
-            parts.Add(definition.ParryStyle == "SOFT" ? "柔破刚" : "刚破快");
-        }
-
+        if (previewDmg > 0) parts.Add(hits > 1 ? $"伤 {previewDmg}×{hits}" : $"伤 {previewDmg}");
+        if (baseBlk > 0) parts.Add($"架势 {previewBlk}");
+        if (postureBreak > 0) parts.Add($"破定 {postureBreak}");
+        if (debtApply > 0) parts.Add($"欠账+{debtApply}");
+        if (drawCards > 0) parts.Add($"抽 {drawCards}");
+        if (insightDelta != 0) parts.Add(insightDelta > 0 ? $"窥真+{insightDelta}" : $"窥真{insightDelta}");
+        if (definition.ParryStyle is "SOFT" or "HARD") parts.Add(definition.ParryStyle == "SOFT" ? "柔破刚" : "刚破快");
         string summary = parts.Count > 0 ? string.Join(" · ", parts) : effective.FlavorText;
-        return (baseDmg, previewDmg, hits, baseBlk, previewBlk, postureBreak, summary);
+
+        var keywords = new HashSet<string>(StringComparer.Ordinal) { "QI" };
+        if (definition.ComboRole is "OPENER" or "CHAINER" or "FINISHER") keywords.Add(definition.ComboRole);
+        if (definition.ParryStyle == "SOFT") keywords.Add("SOFT_PARRY");
+        else if (definition.ParryStyle == "HARD") keywords.Add("HARD_PARRY");
+        if (definition.IsPollution) keywords.Add("POLLUTION");
+        if (definition.ExhaustOnPlay) keywords.Add("EXHAUST");
+
+        var clauses = new List<string>();
+        DescribeEffectsList(effective.Effects, upgraded, highlightFinisher, previewTargetEnemyIndex, clauses, keywords);
+        if (definition.ExhaustOnPlay) clauses.Add("消耗");
+        if (definition.RetainInHand) clauses.Add("保留");
+        if (definition.Unplayable) clauses.Insert(0, "不可打出");
+
+        string rulesDesc = clauses.Count > 0 ? string.Join("；", clauses) + "。" : effective.FlavorText;
+        return (baseDmg, previewDmg, hits, baseBlk, previewBlk, postureBreak, summary, rulesDesc, keywords.ToArray());
     }
+
+    private int ScalePreviewDamage(int rawDmg, bool highlightFinisher, int? previewTargetEnemyIndex)
+    {
+        if (rawDmg <= 0) return 0;
+        int dmg = rawDmg;
+        if (highlightFinisher && State.Player.SwordIntent > 0) dmg += State.Player.SwordIntent * 3;
+        if (highlightFinisher) dmg = (int)Math.Floor(dmg * 1.5);
+        if (State.Player.WeakTurns > 0) dmg = Math.Max(1, (int)Math.Floor(dmg * 0.75));
+
+        EnemyState? target = null;
+        if (previewTargetEnemyIndex.HasValue && previewTargetEnemyIndex.Value >= 0 && previewTargetEnemyIndex.Value < State.Enemies.Count)
+            target = State.Enemies[previewTargetEnemyIndex.Value];
+
+        if (target is { Hp: > 0 } && (target.IsStunned || target.VulnerableTurns > 0))
+            dmg = (int)Math.Floor(dmg * 1.5);
+        if (_ledger.AuditEmpowerActive)
+            dmg += _ledger.AuditBonusTrueDamage;
+        return dmg;
+    }
+
+    private void DescribeEffectsList(
+        IReadOnlyList<CardEffectDefinition> effects,
+        bool upgraded,
+        bool highlightFinisher,
+        int? targetIdx,
+        List<string> clauses,
+        HashSet<string> keywords)
+    {
+        foreach (var eff in effects)
+        {
+            int val = upgraded ? eff.Upgraded : eff.Base;
+            string op = eff.Op.ToUpperInvariant();
+            string targetText = eff.Target?.ToUpperInvariant() == "ALL_ENEMIES" ? "全体敌人" : "敌人";
+            switch (op)
+            {
+                case "DEAL_DAMAGE":
+                    int dmg = ScalePreviewDamage(val, highlightFinisher, targetIdx);
+                    int h = Math.Max(1, eff.Hits);
+                    clauses.Add(h > 1 ? $"对{targetText}造成 {dmg}×{h} 点伤害" : $"对{targetText}造成 {dmg} 点伤害");
+                    break;
+                case "CONSUME_RESOURCE_DAMAGE":
+                    keywords.Add("SWORD_INTENT");
+                    int rDmg = ScalePreviewDamage(val, highlightFinisher, targetIdx);
+                    clauses.Add($"消耗全部剑意，对{targetText}造成 {rDmg} 点基础伤害（每层额外增伤）");
+                    break;
+                case "CONSUME_DEBT_DAMAGE":
+                    keywords.Add("DEBT");
+                    int dDmg = ScalePreviewDamage(val, highlightFinisher, targetIdx);
+                    clauses.Add($"结算欠账，对{targetText}造成 {dDmg} 点基础伤害与欠账真伤");
+                    break;
+                case "GAIN_BLOCK":
+                    int blk = State.Player.NoBlockThisTurn ? 0 : val;
+                    clauses.Add($"获得 {blk} 点架势");
+                    break;
+                case "APPLY_PARRY":
+                    int pBlk = State.Player.NoBlockThisTurn ? 0 : val;
+                    string styleTxt = eff.ParryStyle?.ToUpperInvariant() == "SOFT" ? "柔劲招架(柔破刚)" : "刚劲招架(刚破快)";
+                    keywords.Add(eff.ParryStyle?.ToUpperInvariant() == "SOFT" ? "SOFT_PARRY" : "HARD_PARRY");
+                    clauses.Add($"获得 {pBlk} 点架势并进入{styleTxt}");
+                    break;
+                case "BREAK_POSTURE":
+                    clauses.Add($"削减{targetText} {val} 点定力");
+                    break;
+                case "DRAW_CARDS":
+                    clauses.Add($"抽 {val} 张牌");
+                    break;
+                case "GAIN_QI":
+                    clauses.Add($"回复 {val} 点真气");
+                    break;
+                case "GAIN_RESOURCE":
+                    keywords.Add("SWORD_INTENT");
+                    clauses.Add($"获得 {val} 层「剑意」");
+                    break;
+                case "APPLY_DEBT":
+                    keywords.Add("DEBT");
+                    clauses.Add($"施加 {val} 层「欠账」");
+                    break;
+                case "DOUBLE_DEBT":
+                    keywords.Add("DEBT");
+                    clauses.Add("目标「欠账」翻倍");
+                    break;
+                case "MODIFY_INSIGHT":
+                    keywords.Add("INSIGHT");
+                    clauses.Add(val > 0 ? $"窥真 +{val}" : $"窥真 {val}");
+                    break;
+                case "BURN_POLLUTION":
+                    keywords.Add("POLLUTION");
+                    clauses.Add($"焚毁手牌中至多 {Math.Max(1, val)} 张污染牌");
+                    break;
+                case "INJECT_CARD":
+                    keywords.Add("POLLUTION");
+                    clauses.Add($"向牌库塞入 {Math.Max(1, eff.Count)} 张污染牌");
+                    break;
+                case "GRANT_LEDGER_GRUDGE":
+                    clauses.Add($"工钱怨念 +{val}");
+                    break;
+                case "HEAL":
+                    clauses.Add($"回复 {val} 点气血");
+                    break;
+                case "CONDITIONAL":
+                    if (eff.Then is { Count: > 0 })
+                    {
+                        var sub = new List<string>();
+                        DescribeEffectsList(eff.Then, upgraded, highlightFinisher, targetIdx, sub, keywords);
+                        if (sub.Count > 0)
+                        {
+                            string condTxt = FormatConditionLabel(eff.Condition);
+                            clauses.Add($"若{condTxt}：{string.Join("，", sub)}");
+                        }
+                    }
+                    break;
+            }
+        }
+    }
+
+    private static string FormatConditionLabel(string? condition) => (condition ?? string.Empty).ToUpperInvariant() switch
+    {
+        "IS_FIRST_CARD_OF_TURN" => "为本回合首张牌",
+        "IS_COMBO_CHAINER" => "触发连招承接",
+        "IS_COMBO_FINISHER" => "触发连招收势",
+        "TARGET_STAGGERED" => "目标处于门户大开",
+        "TARGET_HAS_DEBT" => "目标身负欠账",
+        "HAND_HAS_POLLUTION" => "手牌含污染牌",
+        _ => "满足条件",
+    };
 
     private sealed record EnemyHitAction(string EnemyId, EnemyIntentDefinition Intent) : ICombatAction
     {

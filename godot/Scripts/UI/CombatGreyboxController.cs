@@ -16,12 +16,18 @@ using WenJianLu.Core.Run;
 public partial class CombatGreyboxController : Control
 {
     private CombatEventBridge? _bridge;
-    private PanelContainer? _rootBackdrop;
+    private TextureRect? _stageBackground;
+    private Control? _rootBackdrop;
     private PanelContainer? _topBarPanel;
-    private PanelContainer? _playerPanel;
-    private PanelContainer? _enemiesPanel;
+    private PlayerStageControl? _playerStage;
+    private HBoxContainer? _enemiesContainer;
     private PanelContainer? _logPanel;
     private PanelContainer? _handPanel;
+    private QiOrbControl? _qiOrb;
+    private KeywordTooltipPanel? _keywordTooltip;
+    private TutorialOverlayControl? _tutorialOverlay;
+    private Button? _logToggleButton;
+    private Button? _tutorialButton;
 
     private Label? _titleLabel;
     private Label? _turnLabel;
@@ -43,7 +49,6 @@ public partial class CombatGreyboxController : Control
     private Button? _bossQingFengButton;
     private Button? _bossXuanJiZiButton;
 
-    private VBoxContainer? _enemiesContainer;
     private VBoxContainer? _logContainer;
     private Label? _deckInfoLabel;
     private Button? _endTurnButton;
@@ -92,6 +97,8 @@ public partial class CombatGreyboxController : Control
             _bridge.StartSprint2InteractiveCombat(202602, initialInsight: 0);
             RefreshView();
         }
+
+        _tutorialOverlay?.ShowIfFirstTimeInteractive();
     }
 
     /// <summary>
@@ -459,43 +466,56 @@ public partial class CombatGreyboxController : Control
 
     private void BuildUiHierarchy()
     {
-        _rootBackdrop = new PanelContainer { Name = "RootBackdrop" };
+        // Full-bleed Wuxia mountain gate ink-wash background with Dual-State Shader
+        _stageBackground = new TextureRect
+        {
+            Name = "StageBackground",
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            Texture = ArtAssetRegistry.GetBackgroundTexture("bg_act1_qingcheng_gate"),
+            Material = ArtAssetRegistry.CreateDualStateMaterial(0f, false),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _stageBackground.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_stageBackground);
+
+        _rootBackdrop = new Control { Name = "RootBackdrop" };
         _rootBackdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_rootBackdrop);
 
         var margin = new MarginContainer { Name = "RootMargin" };
-        margin.AddThemeConstantOverride("margin_left", 14);
-        margin.AddThemeConstantOverride("margin_top", 12);
-        margin.AddThemeConstantOverride("margin_right", 14);
-        margin.AddThemeConstantOverride("margin_bottom", 12);
+        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        margin.AddThemeConstantOverride("margin_left", 12);
+        margin.AddThemeConstantOverride("margin_top", 8);
+        margin.AddThemeConstantOverride("margin_right", 12);
+        margin.AddThemeConstantOverride("margin_bottom", 8);
         _rootBackdrop.AddChild(margin);
 
         var mainVBox = new VBoxContainer { Name = "MainLayout" };
-        mainVBox.AddThemeConstantOverride("separation", 10);
+        mainVBox.AddThemeConstantOverride("separation", 6);
         margin.AddChild(mainVBox);
 
-        // 1. Top Bar
-        _topBarPanel = new PanelContainer { Name = "TopBarPanel", CustomMinimumSize = new Vector2(0, 58) };
+        // 1. Compact StS2 Top Bar
+        _topBarPanel = new PanelContainer { Name = "TopBarPanel", CustomMinimumSize = new Vector2(0, 46) };
         mainVBox.AddChild(_topBarPanel);
 
         var topHBox = new HBoxContainer { Name = "TopBarHBox" };
-        topHBox.AddThemeConstantOverride("separation", 8);
+        topHBox.AddThemeConstantOverride("separation", 6);
         _topBarPanel.AddChild(topHBox);
 
-        _titleLabel = new Label { Text = "《问剑录》灰盒验证" };
-        _titleLabel.AddThemeFontSizeOverride("font_size", 15);
+        _titleLabel = new Label { Text = "《问剑录》青城山门" };
+        _titleLabel.AddThemeFontSizeOverride("font_size", 14);
         topHBox.AddChild(_titleLabel);
 
-        _turnLabel = new Label { Text = "第 1 回合" };
-        _turnLabel.AddThemeFontSizeOverride("font_size", 13);
+        _turnLabel = new Label { Text = "第1回合" };
+        _turnLabel.AddThemeFontSizeOverride("font_size", 12);
         topHBox.AddChild(_turnLabel);
 
-        var insightBox = new HBoxContainer();
+        var insightBox = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         insightBox.AddThemeConstantOverride("separation", 6);
-        insightBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         topHBox.AddChild(insightBox);
 
-        _insightLabel = new Label { Text = "窥真 0/60 [画皮]" };
+        _insightLabel = new Label { Text = "窥真 0/60" };
         _insightLabel.AddThemeFontSizeOverride("font_size", 12);
         insightBox.AddChild(_insightLabel);
 
@@ -505,7 +525,7 @@ public partial class CombatGreyboxController : Control
             MaxValue = 100,
             Value = 0,
             ShowPercentage = false,
-            CustomMinimumSize = new Vector2(84, 16),
+            CustomMinimumSize = new Vector2(80, 14),
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
         insightBox.AddChild(_insightBar);
@@ -514,274 +534,202 @@ public partial class CombatGreyboxController : Control
         _comboLabel.AddThemeFontSizeOverride("font_size", 12);
         topHBox.AddChild(_comboLabel);
 
-        _archetypeQingChengButton = new Button { Text = "青城剑脉", CustomMinimumSize = new Vector2(76, 28) };
+        _potionBarContainer = new HBoxContainer { Name = "PotionBar", Visible = false };
+        _potionBarContainer.AddThemeConstantOverride("separation", 4);
+        topHBox.AddChild(_potionBarContainer);
+
+        _logToggleButton = new Button { Text = "战报", CustomMinimumSize = new Vector2(54, 26) };
+        _logToggleButton.Pressed += () => { if (_logPanel is not null) _logPanel.Visible = !_logPanel.Visible; };
+        topHBox.AddChild(_logToggleButton);
+
+        _tutorialButton = new Button { Text = "指引[?]", CustomMinimumSize = new Vector2(64, 26) };
+        _tutorialButton.Pressed += () => _tutorialOverlay?.OpenAtStep(0);
+        topHBox.AddChild(_tutorialButton);
+
+        _fastModeButton = new Button { Text = "常速[F]", CustomMinimumSize = new Vector2(64, 26) };
+        _fastModeButton.Pressed += ToggleFastMode;
+        topHBox.AddChild(_fastModeButton);
+
+        _embeddedBotButton = new Button { Text = "Bot托管", CustomMinimumSize = new Vector2(72, 26), Visible = false };
+        _embeddedBotButton.Pressed += OnEmbeddedBotPressed;
+        topHBox.AddChild(_embeddedBotButton);
+
+        // Sandbox quick-switch buttons (auto-hidden in embedded Run mode)
+        _archetypeQingChengButton = new Button { Text = "青城", CustomMinimumSize = new Vector2(52, 26) };
         _archetypeQingChengButton.Pressed += OnArchetypeQingChengPressed;
         topHBox.AddChild(_archetypeQingChengButton);
 
-        _archetypeCommonerButton = new Button { Text = "凡人市井", CustomMinimumSize = new Vector2(76, 28) };
+        _archetypeCommonerButton = new Button { Text = "市井", CustomMinimumSize = new Vector2(52, 26) };
         _archetypeCommonerButton.Pressed += OnArchetypeCommonerPressed;
         topHBox.AddChild(_archetypeCommonerButton);
 
-        _resetNormalButton = new Button { Text = "画皮局", CustomMinimumSize = new Vector2(66, 28) };
+        _resetNormalButton = new Button { Text = "画皮", CustomMinimumSize = new Vector2(52, 26) };
         _resetNormalButton.Pressed += OnResetNormalPressed;
         topHBox.AddChild(_resetNormalButton);
 
-        _resetThresholdButton = new Button { Text = "高窥真60", CustomMinimumSize = new Vector2(76, 28) };
+        _resetThresholdButton = new Button { Text = "窥真60", CustomMinimumSize = new Vector2(60, 26) };
         _resetThresholdButton.Pressed += OnResetThresholdPressed;
         topHBox.AddChild(_resetThresholdButton);
 
-        // 2. Arena (Player | Enemies | Combat Log)
+        _bossQingFengButton = new Button { Text = "清风", CustomMinimumSize = new Vector2(52, 26) };
+        _bossQingFengButton.Pressed += OnBossQingFengPressed;
+        topHBox.AddChild(_bossQingFengButton);
+
+        _bossXuanJiZiButton = new Button { Text = "玄机", CustomMinimumSize = new Vector2(52, 26) };
+        _bossXuanJiZiButton.Pressed += OnBossXuanJiZiPressed;
+        topHBox.AddChild(_bossXuanJiZiButton);
+
+        // 2. Wide-Open StS2 Battle Stage (Left Hero Figure | Open Center | Right Enemy Figures)
         var arenaHBox = new HBoxContainer { Name = "ArenaHBox", SizeFlagsVertical = SizeFlags.ExpandFill };
-        arenaHBox.AddThemeConstantOverride("separation", 12);
+        arenaHBox.AddThemeConstantOverride("separation", 16);
         mainVBox.AddChild(arenaHBox);
 
-        // 2A. Player Panel
-        _playerPanel = new PanelContainer
-        {
-            Name = "PlayerPanel",
-            CustomMinimumSize = new Vector2(270, 0),
-            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        arenaHBox.AddChild(_playerPanel);
+        _playerStage = new PlayerStageControl { Name = "PlayerStage" };
+        arenaHBox.AddChild(_playerStage);
 
-        var playerScroll = new ScrollContainer
-        {
-            Name = "PlayerScroll",
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        _playerPanel.AddChild(playerScroll);
-
-        var playerVBox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        playerVBox.AddThemeConstantOverride("separation", 6);
-        playerScroll.AddChild(playerVBox);
-
-        var playerHeader = new Label { Text = "无名苦力（讨薪人）" };
-        playerHeader.AddThemeFontSizeOverride("font_size", 16);
-        playerVBox.AddChild(playerHeader);
-
-        _playerStatsLabel = new Label { Text = "气血 60/60 | 架势 0" };
-        _playerStatsLabel.AddThemeFontSizeOverride("font_size", 14);
-        playerVBox.AddChild(_playerStatsLabel);
-
-        _playerResourcesLabel = new Label { Text = "真气 3/3 | 剑意 0 | 内伤 0" };
-        _playerResourcesLabel.AddThemeFontSizeOverride("font_size", 13);
-        playerVBox.AddChild(_playerResourcesLabel);
-
-        _playerParryLabel = new Label
-        {
-            Text = "活跃招架：无",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
-        };
-        _playerParryLabel.AddThemeFontSizeOverride("font_size", 12);
-        playerVBox.AddChild(_playerParryLabel);
-
-        playerVBox.AddChild(new HSeparator());
-
-        _ledgerStatusLabel = new Label
-        {
-            Text = "工钱账本：怨念 0/3",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
-        };
-        _ledgerStatusLabel.AddThemeFontSizeOverride("font_size", 13);
-        playerVBox.AddChild(_ledgerStatusLabel);
-
-        _auditLedgerButton = new Button
-        {
-            Text = "【核对账目】(消耗1怨念)",
-            CustomMinimumSize = new Vector2(0, 32),
-            FocusMode = FocusModeEnum.All
-        };
-        _auditLedgerButton.Pressed += OnAuditLedgerPressed;
-        playerVBox.AddChild(_auditLedgerButton);
-
-        playerVBox.AddChild(new HSeparator());
-
-        _kungFuStatusLabel = new Label
-        {
-            Text = "丹田内功：未装备",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
-        };
-        _kungFuStatusLabel.AddThemeFontSizeOverride("font_size", 12);
-        playerVBox.AddChild(_kungFuStatusLabel);
-
-        _ultimateButton = new Button
-        {
-            Text = "1号绝学槽：未装备",
-            CustomMinimumSize = new Vector2(0, 34),
-            FocusMode = FocusModeEnum.All,
-            Disabled = true
-        };
-        _ultimateButton.Pressed += OnUltimatePressed;
-        playerVBox.AddChild(_ultimateButton);
-
-        playerVBox.AddChild(new HSeparator());
-
-        _bossQingFengButton = new Button
-        {
-            Text = "试玩Boss：清风道长(高窥真)",
-            CustomMinimumSize = new Vector2(0, 28),
-            FocusMode = FocusModeEnum.All
-        };
-        _bossQingFengButton.Pressed += OnBossQingFengPressed;
-        playerVBox.AddChild(_bossQingFengButton);
-
-        _bossXuanJiZiButton = new Button
-        {
-            Text = "试玩Boss：玄机子(高窥真)",
-            CustomMinimumSize = new Vector2(0, 28),
-            FocusMode = FocusModeEnum.All
-        };
-        _bossXuanJiZiButton.Pressed += OnBossXuanJiZiPressed;
-        playerVBox.AddChild(_bossXuanJiZiButton);
-
-        // 2B. Enemies Panel
-        _enemiesPanel = new PanelContainer
-        {
-            Name = "EnemiesPanel",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        arenaHBox.AddChild(_enemiesPanel);
+        var stageSpacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(40, 0), MouseFilter = MouseFilterEnum.Ignore };
+        arenaHBox.AddChild(stageSpacer);
 
         var enemiesScroll = new ScrollContainer
         {
             Name = "EnemiesScroll",
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        _enemiesPanel.AddChild(enemiesScroll);
+        arenaHBox.AddChild(enemiesScroll);
 
-        _enemiesContainer = new VBoxContainer
+        _enemiesContainer = new HBoxContainer
         {
-            Name = "EnemiesVBox",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            Name = "EnemiesHBox",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Alignment = BoxContainer.AlignmentMode.End
         };
-        _enemiesContainer.AddThemeConstantOverride("separation", 8);
+        _enemiesContainer.AddThemeConstantOverride("separation", 12);
         enemiesScroll.AddChild(_enemiesContainer);
 
-        // 2C. Combat Log Panel
-        _logPanel = new PanelContainer
-        {
-            Name = "LogPanel",
-            CustomMinimumSize = new Vector2(300, 0),
-            SizeFlagsHorizontal = SizeFlags.ShrinkEnd,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        arenaHBox.AddChild(_logPanel);
-
-        var logVBox = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        logVBox.AddThemeConstantOverride("separation", 6);
-        _logPanel.AddChild(logVBox);
-
-        var logHeader = new Label { Text = "战斗事件流 (CombatEvent)" };
-        logHeader.AddThemeFontSizeOverride("font_size", 14);
-        logVBox.AddChild(logHeader);
-
-        var logScroll = new ScrollContainer
-        {
-            Name = "LogScroll",
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        logVBox.AddChild(logScroll);
-
-        _logContainer = new VBoxContainer
-        {
-            Name = "LogLines",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        _logContainer.AddThemeConstantOverride("separation", 2);
-        logScroll.AddChild(_logContainer);
-
-        // 3. Hand & Action Bar
+        // 3. StS2 Bottom Combat HUD: Left Qi Orb + Draw | Center Hand Cards | Right End Turn + Ledger + Ultimate + Discard
         _handPanel = new PanelContainer
         {
             Name = "HandPanel",
-            CustomMinimumSize = new Vector2(0, 210),
+            CustomMinimumSize = new Vector2(0, 224),
             SizeFlagsVertical = SizeFlags.ShrinkEnd
         };
         mainVBox.AddChild(_handPanel);
 
-        var handVBox = new VBoxContainer();
-        handVBox.AddThemeConstantOverride("separation", 8);
-        _handPanel.AddChild(handVBox);
+        var bottomHudHBox = new HBoxContainer();
+        bottomHudHBox.AddThemeConstantOverride("separation", 10);
+        _handPanel.AddChild(bottomHudHBox);
 
-        var handHeaderHBox = new HBoxContainer();
-        handHeaderHBox.AddThemeConstantOverride("separation", 8);
-        handVBox.AddChild(handHeaderHBox);
+        // Left: Glowing Qi Orb + Draw Pile
+        var leftHudCol = new VBoxContainer { CustomMinimumSize = new Vector2(104, 0), Alignment = BoxContainer.AlignmentMode.Center };
+        leftHudCol.AddThemeConstantOverride("separation", 6);
+        bottomHudHBox.AddChild(leftHudCol);
 
-        _drawPileButton = new Button { Text = "抽牌堆 0", CustomMinimumSize = new Vector2(88, 28) };
+        _qiOrb = new QiOrbControl { Name = "QiOrb", SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        leftHudCol.AddChild(_qiOrb);
+
+        _drawPileButton = new Button { Text = "抽牌堆 0", CustomMinimumSize = new Vector2(96, 28) };
         _drawPileButton.Pressed += () => OpenPileModal("抽牌堆（乱序防透视）", isDrawPile: true, isDiscard: false);
-        handHeaderHBox.AddChild(_drawPileButton);
+        leftHudCol.AddChild(_drawPileButton);
 
-        _discardPileButton = new Button { Text = "弃牌堆 0", CustomMinimumSize = new Vector2(88, 28) };
-        _discardPileButton.Pressed += () => OpenPileModal("弃牌堆", isDrawPile: false, isDiscard: true);
-        handHeaderHBox.AddChild(_discardPileButton);
+        _deckInfoLabel = new Label { Text = "手牌 0/10", HorizontalAlignment = HorizontalAlignment.Center, ClipText = true };
+        _deckInfoLabel.AddThemeFontSizeOverride("font_size", 11);
+        leftHudCol.AddChild(_deckInfoLabel);
 
-        _exhaustPileButton = new Button { Text = "消耗堆 0", CustomMinimumSize = new Vector2(84, 28) };
-        _exhaustPileButton.Pressed += () => OpenPileModal("消耗堆", isDrawPile: false, isDiscard: false);
-        handHeaderHBox.AddChild(_exhaustPileButton);
-
-        _deckInfoLabel = new Label
-        {
-            Text = "手牌 0/10",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            ClipText = true,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis
-        };
-        _deckInfoLabel.AddThemeFontSizeOverride("font_size", 12);
-        handHeaderHBox.AddChild(_deckInfoLabel);
-
-        _potionBarContainer = new HBoxContainer { Name = "PotionBar", Visible = false };
-        _potionBarContainer.AddThemeConstantOverride("separation", 6);
-        handHeaderHBox.AddChild(_potionBarContainer);
-
-        _fastModeButton = new Button { Text = "常速 [F]", CustomMinimumSize = new Vector2(78, 28) };
-        _fastModeButton.Pressed += ToggleFastMode;
-        handHeaderHBox.AddChild(_fastModeButton);
-
-        _embeddedBotButton = new Button { Text = "Bot托管", CustomMinimumSize = new Vector2(82, 28), Visible = false };
-        _embeddedBotButton.Pressed += OnEmbeddedBotPressed;
-        handHeaderHBox.AddChild(_embeddedBotButton);
-
-        _endTurnButton = new Button
-        {
-            Text = "结束回合 [E]",
-            CustomMinimumSize = new Vector2(118, 30),
-            FocusMode = FocusModeEnum.All
-        };
-        _endTurnButton.Pressed += OnEndTurnPressed;
-        handHeaderHBox.AddChild(_endTurnButton);
-
+        // Center: StS2 Hand Cards Scrollable Tray
         var handScroll = new ScrollContainer
         {
             Name = "HandScroll",
             VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            CustomMinimumSize = new Vector2(0, 162),
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            CustomMinimumSize = new Vector2(0, 206),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        handVBox.AddChild(handScroll);
+        bottomHudHBox.AddChild(handScroll);
 
-        _handContainer = new HBoxContainer { Name = "HandCards" };
+        _handContainer = new HBoxContainer { Name = "HandCards", Alignment = BoxContainer.AlignmentMode.Center, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _handContainer.AddThemeConstantOverride("separation", 8);
         handScroll.AddChild(_handContainer);
 
-        // StS2 Bezier targeting arrow overlay (FullRect, ignores mouse)
+        // Right: End Turn + Wage Ledger + Ultimate + Discard/Exhaust Piles
+        var rightHudCol = new VBoxContainer { CustomMinimumSize = new Vector2(182, 0), Alignment = BoxContainer.AlignmentMode.Center };
+        rightHudCol.AddThemeConstantOverride("separation", 5);
+        bottomHudHBox.AddChild(rightHudCol);
+
+        _endTurnButton = new Button
+        {
+            Text = "结束回合 [E]",
+            CustomMinimumSize = new Vector2(176, 36),
+            FocusMode = FocusModeEnum.All
+        };
+        _endTurnButton.Pressed += OnEndTurnPressed;
+        rightHudCol.AddChild(_endTurnButton);
+
+        _ledgerStatusLabel = new Label { Text = "怨念 0/3", HorizontalAlignment = HorizontalAlignment.Center, ClipText = true };
+        _ledgerStatusLabel.AddThemeFontSizeOverride("font_size", 11);
+        rightHudCol.AddChild(_ledgerStatusLabel);
+
+        _auditLedgerButton = new Button { Text = "核对账目 (焚毁污染)", CustomMinimumSize = new Vector2(176, 30) };
+        _auditLedgerButton.Pressed += OnAuditLedgerPressed;
+        rightHudCol.AddChild(_auditLedgerButton);
+
+        _ultimateButton = new Button { Text = "1号绝学槽", CustomMinimumSize = new Vector2(176, 30) };
+        _ultimateButton.Pressed += OnUltimatePressed;
+        rightHudCol.AddChild(_ultimateButton);
+
+        var rightPilesRow = new HBoxContainer();
+        rightPilesRow.AddThemeConstantOverride("separation", 6);
+        rightHudCol.AddChild(rightPilesRow);
+
+        _discardPileButton = new Button { Text = "弃牌 0", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(82, 26) };
+        _discardPileButton.Pressed += () => OpenPileModal("弃牌堆", isDrawPile: false, isDiscard: true);
+        rightPilesRow.AddChild(_discardPileButton);
+
+        _exhaustPileButton = new Button { Text = "消耗 0", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(82, 26) };
+        _exhaustPileButton.Pressed += () => OpenPileModal("消耗堆", isDrawPile: false, isDiscard: false);
+        rightPilesRow.AddChild(_exhaustPileButton);
+
+        // Collapsible Floating Combat Log Drawer (default hidden so battle stage stays wide open!)
+        _logPanel = new PanelContainer
+        {
+            Name = "LogDrawerPanel",
+            Visible = false,
+            ZIndex = 85,
+            CustomMinimumSize = new Vector2(320, 280)
+        };
+        _logPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
+        _logPanel.OffsetLeft = -336;
+        _logPanel.OffsetTop = 58;
+        _logPanel.OffsetRight = -16;
+        _logPanel.OffsetBottom = 340;
+        AddChild(_logPanel);
+
+        var logVBox = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        logVBox.AddThemeConstantOverride("separation", 4);
+        _logPanel.AddChild(logVBox);
+        var logTop = new HBoxContainer();
+        logVBox.AddChild(logTop);
+        logTop.AddChild(new Label { Text = "战斗事件流 (CombatEvent)", SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        var closeLogBtn = new Button { Text = "×" };
+        closeLogBtn.Pressed += () => _logPanel.Visible = false;
+        logTop.AddChild(closeLogBtn);
+
+        var logScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+        logVBox.AddChild(logScroll);
+        _logContainer = new VBoxContainer { Name = "LogLines", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _logContainer.AddThemeConstantOverride("separation", 2);
+        logScroll.AddChild(_logContainer);
+
+        // Overlays: Bezier Targeting Arrow, Keyword Tooltip, Pile Inspector Modal, and 3-Step Tutorial
         _targetingArrow = new TargetingArrowOverlay { Name = "TargetingArrowOverlay" };
         AddChild(_targetingArrow);
 
-        // StS2 Pile Inspector Modal (hidden by default)
-        _pileModalPanel = new PanelContainer
-        {
-            Name = "PileModalPanel",
-            Visible = false,
-            ZIndex = 90
-        };
+        _keywordTooltip = new KeywordTooltipPanel { Name = "KeywordTooltipPanel" };
+        AddChild(_keywordTooltip);
+
+        _pileModalPanel = new PanelContainer { Name = "PileModalPanel", Visible = false, ZIndex = 90 };
         _pileModalPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
         _pileModalPanel.CustomMinimumSize = new Vector2(520, 340);
         AddChild(_pileModalPanel);
@@ -798,17 +746,14 @@ public partial class CombatGreyboxController : Control
         closeModalBtn.Pressed += () => _pileModalPanel.Visible = false;
         modalHeader.AddChild(closeModalBtn);
 
-        var modalScroll = new ScrollContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(490, 270)
-        };
+        var modalScroll = new ScrollContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(490, 270) };
         modalVBox.AddChild(modalScroll);
-
         _pileModalList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _pileModalList.AddThemeConstantOverride("separation", 4);
         modalScroll.AddChild(_pileModalList);
+
+        _tutorialOverlay = new TutorialOverlayControl { Name = "TutorialOverlay" };
+        AddChild(_tutorialOverlay);
 
         ApplyEmbeddedModeVisibility();
     }
@@ -838,33 +783,32 @@ public partial class CombatGreyboxController : Control
             _selectedEnemyIndex = firstAlive >= 0 ? firstAlive : 0;
         }
 
-        // Theme flip
-        _rootBackdrop!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateRootBackground(corrupted));
+        // Theme flip & Dual-State Background Shader
+        float mutationRatio = Mathf.Clamp(snap.Player.Insight / (float)Mathf.Max(1, snap.Player.InsightThreshold), 0f, 1f);
+        ArtAssetRegistry.UpdateDualStateMaterial(_stageBackground?.Material, corrupted ? Mathf.Max(0.8f, mutationRatio) : mutationRatio * 0.35f, false);
         _topBarPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreatePanelStyle(corrupted));
-        _playerPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreatePanelStyle(corrupted));
-        _enemiesPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreatePanelStyle(corrupted));
         _logPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreatePanelStyle(corrupted));
         _handPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreatePanelStyle(corrupted));
 
-        Color primary = GreyboxThemeFactory.GetPrimaryTextColor(corrupted);
-        Color muted = GreyboxThemeFactory.GetMutedTextColor(corrupted);
+        Color primary = new Color("f4ece0");
+        Color muted = new Color("c2b7a8");
 
-        _titleLabel!.Text = corrupted ? "《问剑录》【画皮剥落 · 不可名状】" : "《问剑录》【青城外院 · 武侠画皮】";
+        _titleLabel!.Text = corrupted ? "《问剑录》画皮剥落" : "《问剑录》青城山门";
         _titleLabel.AddThemeColorOverride("font_color", corrupted ? GreyboxThemeFactory.CrimsonFlameAccent : primary);
 
-        _turnLabel!.Text = $"第 {snap.TurnNumber} 回合 · {snap.Outcome}";
+        _turnLabel!.Text = $"T{snap.TurnNumber} · {snap.Outcome}";
         _turnLabel.AddThemeColorOverride("font_color", primary);
 
-        _insightLabel!.Text = $"窥真 {snap.Player.Insight}/{snap.Player.InsightThreshold} {(corrupted ? "[高窥真·异变]" : "[低窥真·画皮]")}";
+        _insightLabel!.Text = $"窥真 {snap.Player.Insight}/{snap.Player.InsightThreshold}";
         _insightLabel.AddThemeColorOverride("font_color", corrupted ? GreyboxThemeFactory.CrimsonFlameAccent : primary);
         _insightBar!.MaxValue = Math.Max(snap.Player.InsightThreshold, 100);
         _insightBar.Value = snap.Player.Insight;
 
         string comboText = snap.Combo.Stage switch
         {
-            ComboStage.Opened => "连招：已起手 → 【承接】青色墨环就绪",
-            ComboStage.Chained => $"连招：承接×{snap.Combo.ChainCount} → 【收势】炽金墨焰就绪",
-            ComboStage.Finished => "连招：已收势 (可再起手)",
+            ComboStage.Opened => "连招：已起手 → 承接就绪",
+            ComboStage.Chained => $"连招：承接×{snap.Combo.ChainCount} → 收势爆发",
+            ComboStage.Finished => "连招：已收势",
             _ => "连招：待起手"
         };
         _comboLabel!.Text = comboText;
@@ -876,38 +820,18 @@ public partial class CombatGreyboxController : Control
         };
         _comboLabel.AddThemeColorOverride("font_color", comboColor);
 
-        // Player stats
-        _playerStatsLabel!.Text = $"气血 {snap.Player.Hp}/{snap.Player.MaxHp} | 架势 {snap.Player.Block}";
-        _playerStatsLabel.AddThemeColorOverride("font_color", primary);
-
-        _playerResourcesLabel!.Text = $"真气 {snap.Player.CurrentQi}/{snap.Player.BaseQiPerTurn} | 剑意 {snap.Player.SwordIntent} | 内伤 {snap.Player.InternalInjury}";
-        _playerResourcesLabel.AddThemeColorOverride("font_color", primary);
-
-        string parrySummary = snap.Player.ActiveParries.Count == 0
-            ? "活跃招架：无"
-            : "活跃招架：" + string.Join("、", snap.Player.ActiveParries.Select(p => p.Style == ParryStyle.Soft ? "柔劲(克刚)" : "刚劲(反快)"));
-        _playerParryLabel!.Text = parrySummary;
-        _playerParryLabel.AddThemeColorOverride("font_color", muted);
+        // Bind Hero Stage & Bottom-Left Qi Orb
+        _playerStage?.Bind(snap);
+        _qiOrb?.Bind(snap.Player.CurrentQi, snap.Player.BaseQiPerTurn, corrupted);
 
         bool canAudit = snap.Outcome == CombatOutcome.Ongoing
             && snap.Phase == CombatPhase.PlayerTurn
             && snap.Player.LedgerGrudge >= 1;
-        string empowerNote = snap.Player.LedgerAuditEmpowerActive ? " [债契清算已就绪：下次攻击穿甲+6真伤]" : string.Empty;
-        _ledgerStatusLabel!.Text = $"工钱账本：怨念 {snap.Player.LedgerGrudge}/{snap.Player.LedgerMaxGrudge}{empowerNote}";
+        string empowerNote = snap.Player.LedgerAuditEmpowerActive ? " [穿甲+6]" : string.Empty;
+        _ledgerStatusLabel!.Text = $"账本怨念 {snap.Player.LedgerGrudge}/{snap.Player.LedgerMaxGrudge}{empowerNote}";
         _ledgerStatusLabel.AddThemeColorOverride("font_color", snap.Player.LedgerAuditEmpowerActive ? GreyboxThemeFactory.GoldFlameAccent : primary);
         _auditLedgerButton!.Disabled = !canAudit;
         _auditLedgerButton.AddThemeStyleboxOverride("normal", GreyboxThemeFactory.CreateLedgerButtonStyle(canAudit, snap.Player.LedgerAuditEmpowerActive));
-
-        // 丹田内功 (Main / Sub + Breakthrough progress)
-        string mainKfText = snap.MainKungFu is { } mk
-            ? $"主修：{mk.EffectiveName} {mk.Level}重" + (mk.BreakthroughTarget > 0 ? $" (突破 {mk.BreakthroughProgress}/{mk.BreakthroughTarget})" : "")
-            : "主修：无";
-        string subKfText = snap.SubKungFu is { } sk
-            ? $"\n辅修：{sk.EffectiveName} {sk.Level}重 ({sk.EffectiveScalePercent}%)"
-            : "\n辅修：无";
-        bool anyKfAlt = (snap.MainKungFu?.IsAltStateActive ?? false) || (snap.SubKungFu?.IsAltStateActive ?? false);
-        _kungFuStatusLabel!.Text = mainKfText + subKfText;
-        _kungFuStatusLabel.AddThemeColorOverride("font_color", anyKfAlt ? GreyboxThemeFactory.KungFuAwakenedAccent : primary);
 
         // 1 号独立绝学槽
         if (snap.UltimateSlot is { CardId: not null } ult)
@@ -916,14 +840,14 @@ public partial class CombatGreyboxController : Control
                 && snap.Phase == CombatPhase.PlayerTurn
                 && ult.IsReady
                 && snap.Player.CurrentQi >= ult.Cost;
-            string cdNote = ult.IsReady ? "就绪" : $"冷却 {ult.CooldownRemaining}T";
-            _ultimateButton!.Text = $"【绝学】{ult.EffectiveName} ({ult.Cost}气 · {cdNote})";
+            string cdNote = ult.IsReady ? "就绪" : $"冷却{ult.CooldownRemaining}T";
+            _ultimateButton!.Text = $"绝学:{ult.EffectiveName}({ult.Cost}气·{cdNote})";
             _ultimateButton.Disabled = !canCastUlt;
             _ultimateButton.AddThemeStyleboxOverride("normal", GreyboxThemeFactory.CreateUltimateButtonStyle(canCastUlt, ult.IsReady));
         }
         else
         {
-            _ultimateButton!.Text = "1号绝学槽：未装备";
+            _ultimateButton!.Text = "绝学槽：未装备";
             _ultimateButton.Disabled = true;
             _ultimateButton.AddThemeStyleboxOverride("normal", GreyboxThemeFactory.CreateUltimateButtonStyle(false, false));
         }
@@ -938,10 +862,10 @@ public partial class CombatGreyboxController : Control
             _enemiesContainer!.AddChild(enemyCard);
             enemyCard.EnemySelected += OnEnemySelected;
             string intentText = enemy.IsStunned
-                ? "门户大开（眩晕跳过）"
+                ? "门户大开（眩晕）"
                 : $"{enemy.CurrentIntent.Name} [{enemy.CurrentIntent.Style}] 伤{enemy.CurrentIntent.Damage}" +
                   (enemy.CurrentIntent.Hits > 1 ? $"×{enemy.CurrentIntent.Hits}" : "") +
-                  (enemy.CurrentIntent.Block > 0 ? $" / 架势+{enemy.CurrentIntent.Block}" : "");
+                  (enemy.CurrentIntent.Block > 0 ? $" / 架+{enemy.CurrentIntent.Block}" : "");
             enemyCard.Bind(
                 i,
                 enemy.EffectiveName,
@@ -962,18 +886,18 @@ public partial class CombatGreyboxController : Control
                 enemy.Strength,
                 enemy.Thorns,
                 enemy.ActiveAuraId,
-                enemy.AuraSuspendedTurns);
+                enemy.AuraSuspendedTurns,
+                enemy.Definition.Id,
+                enemy.Definition.Role,
+                mutationRatio);
             _enemyViews.Add(enemyCard);
         }
 
-        string targetName = snap.Enemies.Count > 0 && _selectedEnemyIndex < snap.Enemies.Count
-            ? snap.Enemies[_selectedEnemyIndex].EffectiveName
-            : "无";
         _drawPileButton!.Text = $"抽牌 {snap.DrawPile.Count}";
         _discardPileButton!.Text = $"弃牌 {snap.DiscardPile.Count}";
         _exhaustPileButton!.Text = $"消耗 {snap.ExhaustPile.Count}";
-        _deckInfoLabel!.Text = $"手牌 {snap.Hand.Count}/10 | 目标：{targetName}";
-        _deckInfoLabel.AddThemeColorOverride("font_color", primary);
+        _deckInfoLabel!.Text = $"手牌 {snap.Hand.Count}/10";
+        _deckInfoLabel.AddThemeColorOverride("font_color", muted);
         _endTurnButton!.Disabled = snap.Outcome != CombatOutcome.Ongoing || snap.Phase != CombatPhase.PlayerTurn;
 
         RefreshEmbeddedPotionBar(snap);
@@ -988,6 +912,7 @@ public partial class CombatGreyboxController : Control
             cardWidget.CardPlayRequested += OnCardPlayRequested;
             cardWidget.CardDragStarted += OnCardDragStarted;
             cardWidget.CardDragReleased += OnCardDragReleased;
+            cardWidget.CardHovered += OnCardHovered;
 
             GreyboxThemeFactory.CardVisualStyle style = ResolveCardVisualStyle(view);
             string roleTag = FormatRoleTag(view);
@@ -1012,7 +937,16 @@ public partial class CombatGreyboxController : Control
                 view.BaseDamage,
                 view.PreviewBlock,
                 view.BaseBlock,
-                hotkeyIndex: h + 1);
+                hotkeyIndex: h + 1,
+                rulesDescription: view.RulesDescription,
+                keywordIds: view.KeywordIds,
+                cardId: view.CardId,
+                archetype: cardSnap.Definition.Archetype,
+                cardType: view.CardType,
+                isUltimate: cardSnap.Definition.CanSlotAsUltimate,
+                isPollution: view.IsPollution,
+                isPurifyAwakened: view.IsPurifyAwakened,
+                mutationAmount: mutationRatio);
             _cardViews.Add(cardWidget);
         }
 
@@ -1090,10 +1024,12 @@ public partial class CombatGreyboxController : Control
                 cv.CardPlayRequested -= OnCardPlayRequested;
                 cv.CardDragStarted -= OnCardDragStarted;
                 cv.CardDragReleased -= OnCardDragReleased;
+                cv.CardHovered -= OnCardHovered;
                 cv.QueueFree();
             }
         }
         _cardViews.Clear();
+        _keywordTooltip?.HideKeywords();
 
         foreach (EnemyViewControl ev in _enemyViews)
         {
@@ -1122,6 +1058,20 @@ public partial class CombatGreyboxController : Control
         CommandResult res = _bridge.PlayCard(cardInstanceId, target);
         if (res.Accepted) SpawnEventPopups(res.Events);
         RefreshView();
+    }
+
+    private void OnCardHovered(int cardInstanceId, bool isHovered)
+    {
+        if (!isHovered)
+        {
+            _keywordTooltip?.HideKeywords();
+            return;
+        }
+        CardViewControl? cv = _cardViews.FirstOrDefault(c => c.CardInstanceId == cardInstanceId);
+        if (cv is not null)
+        {
+            _keywordTooltip?.ShowKeywords(cv.KeywordIds, cv.GlobalPosition, GetViewportRect().Size);
+        }
     }
 
     private void OnCardDragStarted(int cardInstanceId, Vector2 globalPos)
@@ -1206,7 +1156,16 @@ public partial class CombatGreyboxController : Control
                 view.BaseDamage,
                 view.PreviewBlock,
                 view.BaseBlock,
-                hotkeyIndex: i + 1);
+                hotkeyIndex: i + 1,
+                rulesDescription: view.RulesDescription,
+                keywordIds: view.KeywordIds,
+                cardId: view.CardId,
+                archetype: snap.Hand[i].Definition.Archetype,
+                cardType: view.CardType,
+                isUltimate: snap.Hand[i].Definition.CanSlotAsUltimate,
+                isPollution: view.IsPollution,
+                isPurifyAwakened: view.IsPurifyAwakened,
+                mutationAmount: Mathf.Clamp(snap.Player.Insight / (float)Mathf.Max(1, snap.Player.InsightThreshold), 0f, 1f));
         }
     }
 
@@ -1462,7 +1421,7 @@ public partial class CombatGreyboxController : Control
             CombatSnapshot qcSnap = _bridge.GetSnapshot();
             bool kungFuOk = qcSnap.MainKungFu is not null
                 && qcSnap.SubKungFu is not null
-                && _kungFuStatusLabel!.Text.Contains(qcSnap.MainKungFu.EffectiveName);
+                && (_playerStage?.DisplayedKungFuText.Contains(qcSnap.MainKungFu.EffectiveName) ?? false);
             result["kungFuDisplayed"] = kungFuOk;
 
             CommandResult rUlt = _bridge.CastUltimate(0);

@@ -1,10 +1,11 @@
+using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// Interactive StS2-style greybox card widget:
-/// Renders dual-state name (+ upgraded), cost, combo role badge, live dynamic colored mechanical
-/// preview (buffed green / weakened red), hover lift, and left-click drag or click-to-play signals.
-/// Strictly presentation-only: never mutates core state.
+/// True Slay the Spire 2 style vertical card widget (no clunky "出牌" button):
+/// Top circular Qi cost badge ("1气") + bold title -> 16:10 framed ink-wash Card Art with Dual-State Shader ->
+/// Combo / Type ribbon -> complete legible Chinese RulesDescription (green buffed / red weakened).
+/// Whole card hovers to lift + show keyword tooltips, drags with Bezier targeting arrow, or clicks to quick-play.
 /// </summary>
 public partial class CardViewControl : PanelContainer
 {
@@ -23,14 +24,14 @@ public partial class CardViewControl : PanelContainer
     private int _cardInstanceId;
     private bool _canPlay;
     private bool _isPointerDown;
-    private bool _dragEmitted;
     private Vector2 _pointerDownPos;
 
-    private Label? _headerLabel;
+    private PanelContainer? _qiBadgePanel;
+    private Label? _qiCostLabel;
+    private Label? _titleLabel;
+    private TextureRect? _artRect;
     private Label? _badgeLabel;
-    private Label? _previewLabel;
-    private Label? _flavorLabel;
-    private Button? _playButton;
+    private Label? _rulesLabel;
 
     public int CardInstanceId => _cardInstanceId;
 
@@ -39,6 +40,8 @@ public partial class CardViewControl : PanelContainer
     public string DisplayedTitle { get; private set; } = string.Empty;
 
     public string DisplayedPreview { get; private set; } = string.Empty;
+
+    public IReadOnlyList<string>? KeywordIds { get; private set; }
 
     public override void _Ready()
     {
@@ -51,10 +54,6 @@ public partial class CardViewControl : PanelContainer
     {
         MouseEntered -= OnMouseEnteredCard;
         MouseExited -= OnMouseExitedCard;
-        if (_playButton is not null && GodotObject.IsInstanceValid(_playButton))
-        {
-            _playButton.Pressed -= OnPlayPressed;
-        }
     }
 
     public void Bind(
@@ -72,25 +71,57 @@ public partial class CardViewControl : PanelContainer
         int baseDamage = 0,
         int previewBlock = 0,
         int baseBlock = 0,
-        int hotkeyIndex = 0)
+        int hotkeyIndex = 0,
+        string rulesDescription = "",
+        IReadOnlyList<string>? keywordIds = null,
+        string cardId = "",
+        string archetype = "NONE",
+        string cardType = "ATTACK",
+        bool isUltimate = false,
+        bool isPollution = false,
+        bool isPurifyAwakened = false,
+        float mutationAmount = 0f)
     {
         EnsureStructure();
         _cardInstanceId = instanceId;
         _canPlay = canPlay;
         CurrentVisualStyle = style;
         DisplayedTitle = name;
-        DisplayedPreview = previewSummary;
+        DisplayedPreview = string.IsNullOrEmpty(rulesDescription) ? previewSummary : rulesDescription;
+        KeywordIds = keywordIds;
 
         AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateCardStyle(style, isCorruptedTier));
+        Modulate = canPlay ? Colors.White : new Color(0.74f, 0.72f, 0.70f, 0.88f);
+        MouseDefaultCursorShape = canPlay ? CursorShape.PointingHand : CursorShape.Arrow;
 
         Color primary = GreyboxThemeFactory.GetCardTextColor(style, isCorruptedTier);
         Color muted = style == GreyboxThemeFactory.CardVisualStyle.PurifyVermilion
             ? new Color("ffe8d6")
             : GreyboxThemeFactory.GetMutedTextColor(isCorruptedTier);
 
-        string keyPrefix = hotkeyIndex is >= 1 and <= 9 ? $"{hotkeyIndex}. " : string.Empty;
-        _headerLabel!.Text = $"{keyPrefix}[{cost}费] {name}";
-        _headerLabel.AddThemeColorOverride("font_color", primary);
+        // Top-left circular Qi cost badge matching QiOrbControl
+        _qiBadgePanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateQiBadgeStyle(canPlay, isCorruptedTier));
+        _qiCostLabel!.Text = $"{cost}气";
+        _qiCostLabel.AddThemeColorOverride("font_color", canPlay ? new Color("fff6db") : new Color("9e9890"));
+
+        string keyPrefix = hotkeyIndex is >= 1 and <= 9 ? $"{hotkeyIndex}." : string.Empty;
+        _titleLabel!.Text = $"{keyPrefix}{name}";
+        _titleLabel.AddThemeColorOverride("font_color", primary);
+
+        // Framed 16:10 Card Art with Dual-State Shader
+        if (_artRect is not null)
+        {
+            _artRect.Texture = ArtAssetRegistry.GetCardTexture(cardId, archetype, cardType, isUltimate, isPollution);
+            float mut = isCorruptedTier ? Mathf.Max(0.75f, mutationAmount) : mutationAmount * 0.35f;
+            if (_artRect.Material is null)
+            {
+                _artRect.Material = ArtAssetRegistry.CreateDualStateMaterial(mut, isPurifyAwakened);
+            }
+            else
+            {
+                ArtAssetRegistry.UpdateDualStateMaterial(_artRect.Material, mut, isPurifyAwakened);
+            }
+        }
 
         _badgeLabel!.Text = string.IsNullOrEmpty(statusHint) ? roleTag : $"{roleTag} · {statusHint}";
         Color badgeColor = style switch
@@ -104,23 +135,21 @@ public partial class CardViewControl : PanelContainer
         };
         _badgeLabel.AddThemeColorOverride("font_color", badgeColor);
 
-        // StS2 dynamic colored mechanical preview (green when buffed, red when weakened)
-        _previewLabel!.Text = string.IsNullOrEmpty(previewSummary) ? flavorText : previewSummary;
+        string bodyText = !string.IsNullOrWhiteSpace(rulesDescription)
+            ? rulesDescription
+            : (!string.IsNullOrWhiteSpace(previewSummary) ? previewSummary : flavorText);
+        _rulesLabel!.Text = bodyText;
+
         bool isBuffed = (previewDamage > baseDamage && baseDamage > 0) || (previewBlock > baseBlock && baseBlock > 0);
         bool isWeakened = (previewDamage < baseDamage && baseDamage > 0) || (previewBlock < baseBlock && baseBlock > 0);
-        Color previewColor = isBuffed
-            ? new Color("5ce07f")
+        Color bodyColor = isBuffed
+            ? new Color("3fd975")
             : isWeakened
                 ? new Color("ff6b6b")
                 : primary;
-        _previewLabel.AddThemeColorOverride("font_color", previewColor);
+        _rulesLabel.AddThemeColorOverride("font_color", bodyColor);
 
-        _flavorLabel!.Text = flavorText;
-        _flavorLabel.AddThemeColorOverride("font_color", muted);
-        TooltipText = $"{name} ({cost}费)\n{previewSummary}\n{flavorText}";
-
-        _playButton!.Disabled = !canPlay;
-        _playButton.Text = canPlay ? "拖拽 / 出牌" : "不可出";
+        TooltipText = $"{name}（消耗 {cost} 点真气）\n{bodyText}\n「{flavorText}」";
     }
 
     public override void _GuiInput(InputEvent @event)
@@ -132,7 +161,6 @@ public partial class CardViewControl : PanelContainer
             if (mb.Pressed)
             {
                 _isPointerDown = true;
-                _dragEmitted = false;
                 _pointerDownPos = GetGlobalMousePosition();
                 EmitSignal(SignalName.CardDragStarted, _cardInstanceId, _pointerDownPos);
                 AcceptEvent();
@@ -140,15 +168,18 @@ public partial class CardViewControl : PanelContainer
             else if (_isPointerDown)
             {
                 _isPointerDown = false;
-                EmitSignal(SignalName.CardDragReleased, _cardInstanceId, GetGlobalMousePosition());
+                Vector2 releasePos = GetGlobalMousePosition();
+                if (releasePos.DistanceTo(_pointerDownPos) < 10f)
+                {
+                    // Quick click plays directly onto selected target / non-targeted play
+                    EmitSignal(SignalName.CardDragReleased, _cardInstanceId, releasePos);
+                    EmitSignal(SignalName.CardPlayRequested, _cardInstanceId);
+                }
+                else
+                {
+                    EmitSignal(SignalName.CardDragReleased, _cardInstanceId, releasePos);
+                }
                 AcceptEvent();
-            }
-        }
-        else if (@event is InputEventMouseMotion && _isPointerDown && !_dragEmitted)
-        {
-            if (GetGlobalMousePosition().DistanceTo(_pointerDownPos) > 6f)
-            {
-                _dragEmitted = true;
             }
         }
     }
@@ -158,9 +189,9 @@ public partial class CardViewControl : PanelContainer
         EmitSignal(SignalName.CardHovered, _cardInstanceId, true);
         if (DisplayServer.GetName() != "headless")
         {
-            ZIndex = 20;
+            ZIndex = 24;
             PivotOffset = Size * 0.5f;
-            Scale = new Vector2(1.06f, 1.06f);
+            Scale = new Vector2(1.08f, 1.08f);
         }
     }
 
@@ -176,67 +207,81 @@ public partial class CardViewControl : PanelContainer
 
     private void EnsureStructure()
     {
-        if (_headerLabel is not null)
-        {
-            return;
-        }
+        if (_titleLabel is not null) return;
 
-        CustomMinimumSize = new Vector2(154, 152);
+        CustomMinimumSize = new Vector2(148, 200);
         SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
 
-        var vbox = new VBoxContainer();
+        var vbox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         vbox.AddThemeConstantOverride("separation", 3);
         AddChild(vbox);
 
-        _headerLabel = new Label
-        {
-            ClipText = true,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis
-        };
-        _headerLabel.AddThemeFontSizeOverride("font_size", 13);
-        vbox.AddChild(_headerLabel);
+        // Header Row: Qi Cost Orb Badge + Card Name
+        var headerRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        headerRow.AddThemeConstantOverride("separation", 5);
+        vbox.AddChild(headerRow);
 
+        _qiBadgePanel = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(32, 24),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        headerRow.AddChild(_qiBadgePanel);
+
+        _qiCostLabel = new Label
+        {
+            Text = "1气",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _qiCostLabel.AddThemeFontSizeOverride("font_size", 11);
+        _qiBadgePanel.AddChild(_qiCostLabel);
+
+        _titleLabel = new Label
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            VerticalAlignment = VerticalAlignment.Center,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _titleLabel.AddThemeFontSizeOverride("font_size", 12);
+        headerRow.AddChild(_titleLabel);
+
+        // 16:10 Card Art Illustration Frame
+        _artRect = new TextureRect
+        {
+            Name = "CardArt",
+            CustomMinimumSize = new Vector2(128, 72),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        vbox.AddChild(_artRect);
+
+        // Combo / Role Ribbon
         _badgeLabel = new Label
         {
+            HorizontalAlignment = HorizontalAlignment.Center,
             ClipText = true,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        _badgeLabel.AddThemeFontSizeOverride("font_size", 11);
+        _badgeLabel.AddThemeFontSizeOverride("font_size", 10);
         vbox.AddChild(_badgeLabel);
 
-        _previewLabel = new Label
-        {
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            ClipText = true,
-            MaxLinesVisible = 2
-        };
-        _previewLabel.AddThemeFontSizeOverride("font_size", 12);
-        vbox.AddChild(_previewLabel);
-
-        _flavorLabel = new Label
+        // Complete Chinese Rules Description Box
+        _rulesLabel = new Label
         {
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
             ClipText = true,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            MaxLinesVisible = 2
+            MaxLinesVisible = 4,
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        _flavorLabel.AddThemeFontSizeOverride("font_size", 10);
-        vbox.AddChild(_flavorLabel);
-
-        _playButton = new Button
-        {
-            Text = "出牌",
-            FocusMode = FocusModeEnum.All,
-            CustomMinimumSize = new Vector2(0, 24)
-        };
-        _playButton.AddThemeFontSizeOverride("font_size", 11);
-        _playButton.Pressed += OnPlayPressed;
-        vbox.AddChild(_playButton);
-    }
-
-    private void OnPlayPressed()
-    {
-        EmitSignal(SignalName.CardPlayRequested, _cardInstanceId);
+        _rulesLabel.AddThemeFontSizeOverride("font_size", 11);
+        vbox.AddChild(_rulesLabel);
     }
 }

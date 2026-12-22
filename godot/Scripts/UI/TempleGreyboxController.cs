@@ -32,6 +32,8 @@ public partial class TempleGreyboxController : Control
     private Action? _onResumeSavedRun;
     private string _statusMessage = "破庙闭关就绪（纯灰盒模式）。";
 
+    private TextureRect? _templeBackground;
+    private TutorialOverlayControl? _tutorialOverlay;
     private Label? _currencyLabel;
     private Label? _sigilLabel;
     private Label? _statusLabel;
@@ -209,16 +211,24 @@ public partial class TempleGreyboxController : Control
 
     private void BuildUiHierarchy()
     {
-        var backdrop = new PanelContainer
+        _templeBackground = new TextureRect
         {
-            Name = "TempleBackdrop",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Name = "TempleBackground",
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            Texture = ArtAssetRegistry.GetBackgroundTexture("bg_temple_hub"),
+            Material = ArtAssetRegistry.CreateDualStateMaterial(0f, false),
+            MouseFilter = MouseFilterEnum.Ignore
         };
+        _templeBackground.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_templeBackground);
+
+        var backdrop = new Control { Name = "TempleBackdrop" };
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(backdrop);
 
         var margin = new MarginContainer();
+        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         margin.AddThemeConstantOverride("margin_left", 14);
         margin.AddThemeConstantOverride("margin_right", 14);
         margin.AddThemeConstantOverride("margin_top", 10);
@@ -269,6 +279,10 @@ public partial class TempleGreyboxController : Control
         _simulateSettlementButton = new Button { Name = "SimulateSettlementButton", Text = "模拟结算" };
         _simulateSettlementButton.Pressed += OnSimulateSettlementPressed;
         topHBox.AddChild(_simulateSettlementButton);
+
+        var helpBtn = new Button { Name = "TempleHelpButton", Text = "指引[?]" };
+        helpBtn.Pressed += () => _tutorialOverlay?.OpenAtStep(0);
+        topHBox.AddChild(helpBtn);
 
         // Main Split Columns
         var splitHBox = new HBoxContainer
@@ -349,6 +363,9 @@ public partial class TempleGreyboxController : Control
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
         statusPanel.AddChild(_statusLabel);
+
+        _tutorialOverlay = new TutorialOverlayControl { Name = "TempleTutorialOverlay" };
+        AddChild(_tutorialOverlay);
     }
 
     private void RefreshView()
@@ -367,6 +384,9 @@ public partial class TempleGreyboxController : Control
             : _meta.SigilReveal.CopperFigureCracked
                 ? "【铜人裂纹初现】"
                 : "【铜人完好】";
+
+        float sigilMut = _meta.SigilReveal.OldGodSigilRevealed ? 0.9f : _meta.SigilReveal.CopperFigureCracked ? 0.45f : 0f;
+        ArtAssetRegistry.UpdateDualStateMaterial(_templeBackground?.Material, sigilMut, false);
 
         if (_resumeRunButton is not null) _resumeRunButton.Disabled = !_hasSavedRun || _onResumeSavedRun is null;
         if (_startRunButton is not null) _startRunButton.Disabled = !loadoutCheck.IsValid || _onStartNewRun is null;

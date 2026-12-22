@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 640" width="480" height="640">
+  <defs>
+    <radialGradient id="heroAura" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#28383d" stop-opacity="0.72"/>
+      <stop offset="70%" stop-color="#141619" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#0d0e10" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#dff9f5"/>
+      <stop offset="55%" stop-color="#8ab8b4"/>
+      <stop offset="100%" stop-color="#2e4042"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="640" fill="url(#heroAura)"/>
+  <ellipse cx="235" cy="585" rx="125" ry="22" fill="#000000" opacity="0.55"/>
+  <!-- Flowing tattered cloak -->
+  <path d="M165,215 Q110,330 85,530 L178,510 L215,565 L300,565 L320,445 Q330,305 280,210 Z" fill="#1c2229" stroke="#3c4854" stroke-width="3"/>
+  <path d="M188,230 L278,230 L292,415 L178,415 Z" fill="#252c34"/>
+  <!-- Waist sash + crimson debt ledger + wooden abacus -->
+  <rect x="172" y="345" width="125" height="22" rx="4" fill="#6b1d24"/>
+  <rect x="160" y="362" width="40" height="54" rx="3" fill="#9c262e" stroke="#f0d9b5" stroke-width="2"/>
+  <line x1="170" y1="362" x2="170" y2="416" stroke="#f0d9b5" stroke-width="1.5"/>
+  <rect x="206" y="366" width="38" height="26" rx="2" fill="#704a2a" stroke="#d9b45b" stroke-width="2"/>
+  <!-- Drawn sword pointing right-forward -->
+  <path d="M270,335 L435,235 L446,244 L282,350 Z" fill="url(#blade)"/>
+  <rect x="255" y="328" width="24" height="14" transform="rotate(-32 267 335)" fill="#d9b45b"/>
+  <!-- Jade sword qi glint -->
+  <path d="M310,305 Q390,248 452,226" fill="none" stroke="#17c3b2" stroke-width="4" opacity="0.72"/>
+  <!-- Head & wide Wuxia bamboo hat -->
+  <ellipse cx="236" cy="196" rx="28" ry="30" fill="#d8cab4"/>
+  <path d="M115,182 Q236,112 365,182 Q236,204 115,182 Z" fill="#4b3c2c" stroke="#c8a870" stroke-width="3"/>
+  <path d="M180,152 Q236,108 292,152 Z" fill="#3b2f22"/>
+  <!-- Determined eye glint under hat shadow -->
+  <path d="M244,195 L258,193" stroke="#17c3b2" stroke-width="3" stroke-linecap="round"/>
+</svg>
