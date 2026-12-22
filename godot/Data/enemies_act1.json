@@ -1,0 +1,307 @@
+{
+  "$schema": "https://wenjianlu.dev/schemas/enemy.v1.json",
+  "enemies": [
+    {
+      "id": "enemy_01_sword_boy",
+      "act": 1,
+      "role": "NORMAL",
+      "baseMaxHp": 36,
+      "baseMaxPosture": 4,
+      "corruptedMaxPosture": 3,
+      "baseBoneArmor": 0,
+      "onStaggerBreakSelfDamage": 5,
+      "onFastHitInjectCardId": "pol_whisper",
+      "normalName": "青城闭关剑童",
+      "corruptedName": "剑骨寄生体",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "青城快剑", "style": "FAST", "damage": 4, "hits": 2, "block": 0 },
+          "corrupted": { "name": "骨剑连刺", "style": "FAST", "damage": 4, "hits": 2, "block": 0 }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "横剑架势", "style": "BUFF", "damage": 0, "hits": 1, "block": 6 },
+          "corrupted": { "name": "骨刺撑架", "style": "BUFF", "damage": 0, "hits": 1, "block": 6 }
+        }
+      ]
+    },
+    {
+      "id": "enemy_02_gatekeeper",
+      "act": 1,
+      "role": "NORMAL",
+      "baseMaxHp": 42,
+      "baseMaxPosture": 5,
+      "specialPassiveId": "PASSIVE_GATEKEEPER",
+      "normalName": "山门知客道人",
+      "corruptedName": "笑面剥皮客",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "手续未齐", "style": "BUFF", "damage": 0, "hits": 1, "block": 8, "playerDrawDelta": -1 },
+          "corrupted": { "name": "剥皮客套", "style": "BUFF", "damage": 0, "hits": 1, "block": 10, "playerDrawDelta": -1 }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "拂尘驱赶", "style": "HARD", "damage": 11, "hits": 1, "block": 0 },
+          "corrupted": { "name": "人皮拂尘", "style": "HARD", "damage": 13, "hits": 1, "block": 0 }
+        }
+      ]
+    },
+    {
+      "id": "enemy_03_sweeper",
+      "act": 1,
+      "role": "NORMAL",
+      "baseMaxHp": 48,
+      "baseMaxPosture": 5,
+      "specialPassiveId": "PASSIVE_SWEEPER",
+      "normalName": "扫叶老道",
+      "corruptedName": "触须清道夫",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "扫堂腿", "style": "HARD", "damage": 12, "hits": 1, "block": 0 },
+          "corrupted": { "name": "触须横扫", "style": "HARD", "damage": 13, "hits": 1, "block": 0, "discardRandomHandOnHit": true }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "清扫落叶", "style": "BUFF", "damage": 0, "hits": 1, "block": 6, "cleanseDebuffs": true },
+          "corrupted": { "name": "吞尘清道", "style": "BUFF", "damage": 0, "hits": 1, "block": 8, "cleanseDebuffs": true }
+        }
+      ]
+    },
+    {
+      "id": "enemy_04_wooden_puppet",
+      "act": 1,
+      "role": "NORMAL",
+      "baseMaxHp": 55,
+      "baseMaxPosture": 6,
+      "startBlock": 8,
+      "baseThorns": 2,
+      "specialPassiveId": "PASSIVE_WOODEN_PUPPET",
+      "normalName": "外门试剑木偶",
+      "corruptedName": "缝合工友傀儡",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "木剑劈砍", "style": "HARD", "damage": 10, "hits": 1, "block": 0 },
+          "corrupted": { "name": "麻布缝合重锤", "style": "HARD", "damage": 12, "hits": 1, "block": 0 }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "铁木护体", "style": "BUFF", "damage": 0, "hits": 1, "block": 8 },
+          "corrupted": { "name": "尸骨补丁", "style": "BUFF", "damage": 0, "hits": 1, "block": 8 }
+        }
+      ]
+    },
+    {
+      "id": "enemy_05_scribe_left",
+      "act": 1,
+      "role": "NORMAL",
+      "baseMaxHp": 24,
+      "baseMaxPosture": 3,
+      "specialPassiveId": "PASSIVE_SCRIBE_CYST",
+      "normalName": "抄经小道童·左",
+      "corruptedName": "墨虫孵化囊·左",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "诵经助威", "style": "BUFF", "damage": 0, "hits": 1, "block": 0, "allyStrengthBuff": 3, "allyBlockBuff": 5 },
+          "corrupted": { "name": "墨囊鼓动", "style": "BUFF", "damage": 0, "hits": 1, "block": 0, "allyStrengthBuff": 3, "allyBlockBuff": 6 }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "戒尺轻敲", "style": "FAST", "damage": 5, "hits": 1, "block": 0 },
+          "corrupted": { "name": "黑墨飞溅", "style": "TOXIC", "damage": 6, "hits": 1, "block": 0, "internalInjury": 1 }
+        }
+      ]
+    },
+    {
+      "id": "enemy_05_scribe_right",
+      "act": 1,
+      "role": "NORMAL",
+      "baseMaxHp": 24,
+      "baseMaxPosture": 3,
+      "specialPassiveId": "PASSIVE_SCRIBE_CYST",
+      "normalName": "抄经小道童·右",
+      "corruptedName": "墨虫孵化囊·右",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "泼墨污衣", "style": "TOXIC", "damage": 5, "hits": 1, "block": 0, "internalInjury": 2 },
+          "corrupted": { "name": "墨虫噬肤", "style": "TOXIC", "damage": 6, "hits": 1, "block": 0, "internalInjury": 2, "injectCardId": "pol_whisper", "injectCount": 1, "injectZone": "DISCARD_PILE" }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "护卷缩身", "style": "BUFF", "damage": 0, "hits": 1, "block": 6 },
+          "corrupted": { "name": "黑壳硬化", "style": "BUFF", "damage": 0, "hits": 1, "block": 7 }
+        }
+      ]
+    },
+    {
+      "id": "enemy_06_discipline_elder",
+      "act": 1,
+      "role": "ELITE",
+      "baseMaxHp": 92,
+      "baseMaxPosture": 7,
+      "specialPassiveId": "PASSIVE_DISCIPLINE_ELDER",
+      "normalName": "戒律堂执剑长老",
+      "corruptedName": "倒悬剑颅",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "戒律重斩", "style": "HARD", "damage": 16, "hits": 1, "block": 0 },
+          "corrupted": { "name": "倒悬斩首", "style": "HARD", "damage": 18, "hits": 1, "block": 0 }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "剑戒护身", "style": "BUFF", "damage": 0, "hits": 1, "block": 12, "selfStrength": 1 },
+          "corrupted": { "name": "颅骨生刃", "style": "BUFF", "damage": 0, "hits": 1, "block": 14, "selfStrength": 2 }
+        }
+      ]
+    },
+    {
+      "id": "enemy_07_alchemy_nun",
+      "act": 1,
+      "role": "ELITE",
+      "baseMaxHp": 84,
+      "baseMaxPosture": 6,
+      "specialPassiveId": "PASSIVE_ALCHEMY_NUN",
+      "normalName": "丹房守炉道姑",
+      "corruptedName": "燃脂灯芯妇",
+      "loopActions": [
+        {
+          "step": 0,
+          "normal": { "name": "毒烟灼肺", "style": "TOXIC", "damage": 8, "hits": 1, "block": 0, "internalInjury": 3 },
+          "corrupted": { "name": "尸脂黑烟", "style": "TOXIC", "damage": 10, "hits": 1, "block": 0, "internalInjury": 3, "injectCardId": "pol_whisper", "injectCount": 1, "injectZone": "DISCARD_PILE" }
+        },
+        {
+          "step": 1,
+          "normal": { "name": "丹火护体", "style": "BUFF", "damage": 0, "hits": 1, "block": 10, "thorns": 2 },
+          "corrupted": { "name": "燃脂火衣", "style": "BUFF", "damage": 0, "hits": 1, "block": 12, "thorns": 3 }
+        }
+      ]
+    },
+    {
+      "id": "boss_08_qingfeng",
+      "act": 1,
+      "role": "BOSS",
+      "baseMaxHp": 165,
+      "baseMaxPosture": 8,
+      "specialPassiveId": "BOSS_QINGFENG",
+      "normalName": "外门账房执事 · 清风道长",
+      "corruptedName": "千腕算盘客",
+      "phases": [
+        {
+          "phaseId": "PHASE_1",
+          "nextPhaseThresholdHpRatio": 0.5,
+          "loopActions": [
+            {
+              "step": 0,
+              "normal": { "name": "拨盘推诿", "style": "BUFF", "damage": 0, "hits": 1, "block": 14, "immuneComboBonus": true },
+              "corrupted": { "name": "骨珠乱算", "style": "BUFF", "damage": 0, "hits": 1, "block": 16, "immuneComboBonus": true, "randomHandCostMod": 1 }
+            },
+            {
+              "step": 1,
+              "normal": { "name": "铁算砸顶", "style": "HARD", "damage": 18, "hits": 1, "block": 0 },
+              "corrupted": { "name": "千腕合拍", "style": "HARD", "damage": 20, "hits": 1, "block": 0, "injectCardId": "pol_whisper", "injectCount": 1, "injectZone": "DISCARD_PILE" }
+            },
+            {
+              "step": 2,
+              "normal": { "name": "连珠催契", "style": "FAST", "damage": 6, "hits": 2, "block": 0, "selfStrength": 1 },
+              "corrupted": { "name": "催命死账", "style": "TOXIC", "damage": 10, "hits": 1, "block": 0, "pierce": true, "injectCardId": "pol_whisper", "injectCount": 2, "injectZone": "DISCARD_PILE" }
+            }
+          ]
+        },
+        {
+          "phaseId": "PHASE_2",
+          "transitionAction": {
+            "step": 0,
+            "normal": { "name": "封账查库", "style": "BUFF", "damage": 0, "hits": 1, "block": 18, "cleanseDebuffs": true, "selfStrength": 2 },
+            "corrupted": { "name": "血肉平账", "style": "BUFF", "damage": 0, "hits": 1, "block": 12, "cleanseDebuffs": true, "resetPosture": true, "enableAura": "aura_balance_books", "injectCardId": "pol_whisper", "injectCount": 2, "injectZone": "DISCARD_PILE" }
+          },
+          "loopActions": [
+            {
+              "step": 0,
+              "normal": { "name": "铁算重压", "style": "HARD", "damage": 22, "hits": 1, "block": 0 },
+              "corrupted": { "name": "千腕绞杀", "style": "HARD", "damage": 24, "hits": 1, "block": 0, "injectCardId": "pol_whisper", "injectCount": 1, "injectZone": "HAND" }
+            },
+            {
+              "step": 1,
+              "normal": { "name": "罚息催命", "style": "TOXIC", "damage": 12, "hits": 1, "block": 10, "playerWeakTurns": 2 },
+              "corrupted": { "name": "血账清算", "style": "TOXIC", "damage": 14, "hits": 1, "block": 12, "injectCardId": "pol_whisper", "injectCount": 2, "injectZone": "DISCARD_PILE" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "boss_09_xuanjizi",
+      "act": 1,
+      "role": "BOSS",
+      "baseMaxHp": 155,
+      "baseMaxPosture": 9,
+      "specialPassiveId": "BOSS_XUANJIZI",
+      "normalName": "青城观星主 · 玄机子",
+      "corruptedName": "裂穹观星眼",
+      "phases": [
+        {
+          "phaseId": "PHASE_1",
+          "nextPhaseThresholdHpRatio": 0.5,
+          "loopActions": [
+            {
+              "step": 0,
+              "normal": { "name": "三星连剑", "style": "FAST", "damage": 5, "hits": 3, "block": 0 },
+              "corrupted": { "name": "星芒穿刺", "style": "FAST", "damage": 6, "hits": 3, "block": 0, "playerInsightDelta": 2 }
+            },
+            {
+              "step": 1,
+              "normal": { "name": "北斗七星", "style": "FAST", "damage": 4, "hits": 4, "block": 0 },
+              "corrupted": { "name": "独眼初睁", "style": "TOXIC", "damage": 12, "hits": 1, "block": 0, "enableAura": "aura_star_gaze" }
+            },
+            {
+              "step": 2,
+              "normal": { "name": "阴阳太极盾", "style": "BUFF", "damage": 0, "hits": 1, "block": 16, "thorns": 4 },
+              "corrupted": { "name": "裂穹星障", "style": "BUFF", "damage": 0, "hits": 1, "block": 18, "thorns": 5, "onNotStaggeredInjectWhisper": true }
+            },
+            {
+              "step": 3,
+              "normal": { "name": "太极震掌", "style": "HARD", "damage": 16, "hits": 1, "block": 0, "halveSelfInternalInjury": true },
+              "corrupted": { "name": "星瞳压迫", "style": "HARD", "damage": 20, "hits": 1, "block": 0, "playerInsightDelta": 6 }
+            }
+          ]
+        },
+        {
+          "phaseId": "PHASE_2",
+          "transitionAction": {
+            "step": 0,
+            "normal": { "name": "太极逆转", "style": "BUFF", "damage": 0, "hits": 1, "block": 16, "thorns": 6 },
+            "corrupted": { "name": "星海裂穹", "style": "BUFF", "damage": 0, "hits": 1, "block": 18, "thorns": 6, "enableAura": "aura_star_gaze" }
+          },
+          "loopActions": [
+            {
+              "step": 0,
+              "normal": { "name": "四星连剑", "style": "FAST", "damage": 5, "hits": 4, "block": 0 },
+              "corrupted": { "name": "星芒暴雨", "style": "FAST", "damage": 6, "hits": 4, "block": 0, "playerInsightDelta": 2 }
+            },
+            {
+              "step": 1,
+              "normal": { "name": "北斗极星", "style": "FAST", "damage": 4, "hits": 5, "block": 0 },
+              "corrupted": { "name": "常驻星瞳", "style": "TOXIC", "damage": 12, "hits": 1, "block": 0, "enableAura": "aura_star_gaze" }
+            },
+            {
+              "step": 2,
+              "normal": { "name": "阴阳太极盾·极", "style": "BUFF", "damage": 0, "hits": 1, "block": 18, "thorns": 6 },
+              "corrupted": { "name": "裂穹星障·极", "style": "BUFF", "damage": 0, "hits": 1, "block": 20, "thorns": 6, "onNotStaggeredInjectWhisper": true }
+            },
+            {
+              "step": 3,
+              "normal": { "name": "太极震掌·极", "style": "HARD", "damage": 18, "hits": 1, "block": 0, "halveSelfInternalInjury": true },
+              "corrupted": { "name": "星瞳碾压", "style": "HARD", "damage": 22, "hits": 1, "block": 0, "playerInsightDelta": 6 }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

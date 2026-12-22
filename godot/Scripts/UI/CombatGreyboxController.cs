@@ -39,6 +39,8 @@ public partial class CombatGreyboxController : Control
     private Button? _auditLedgerButton;
     private Label? _kungFuStatusLabel;
     private Button? _ultimateButton;
+    private Button? _bossQingFengButton;
+    private Button? _bossXuanJiZiButton;
 
     private VBoxContainer? _enemiesContainer;
     private VBoxContainer? _logContainer;
@@ -89,6 +91,10 @@ public partial class CombatGreyboxController : Control
             _auditLedgerButton.Pressed -= OnAuditLedgerPressed;
         if (_ultimateButton is not null && GodotObject.IsInstanceValid(_ultimateButton))
             _ultimateButton.Pressed -= OnUltimatePressed;
+        if (_bossQingFengButton is not null && GodotObject.IsInstanceValid(_bossQingFengButton))
+            _bossQingFengButton.Pressed -= OnBossQingFengPressed;
+        if (_bossXuanJiZiButton is not null && GodotObject.IsInstanceValid(_bossXuanJiZiButton))
+            _bossXuanJiZiButton.Pressed -= OnBossXuanJiZiPressed;
         if (_endTurnButton is not null && GodotObject.IsInstanceValid(_endTurnButton))
             _endTurnButton.Pressed -= OnEndTurnPressed;
 
@@ -491,6 +497,26 @@ public partial class CombatGreyboxController : Control
         _ultimateButton.Pressed += OnUltimatePressed;
         playerVBox.AddChild(_ultimateButton);
 
+        playerVBox.AddChild(new HSeparator());
+
+        _bossQingFengButton = new Button
+        {
+            Text = "试玩Boss：清风道长(高窥真)",
+            CustomMinimumSize = new Vector2(0, 28),
+            FocusMode = FocusModeEnum.All
+        };
+        _bossQingFengButton.Pressed += OnBossQingFengPressed;
+        playerVBox.AddChild(_bossQingFengButton);
+
+        _bossXuanJiZiButton = new Button
+        {
+            Text = "试玩Boss：玄机子(高窥真)",
+            CustomMinimumSize = new Vector2(0, 28),
+            FocusMode = FocusModeEnum.All
+        };
+        _bossXuanJiZiButton.Pressed += OnBossXuanJiZiPressed;
+        playerVBox.AddChild(_bossXuanJiZiButton);
+
         // 2B. Enemies Panel
         _enemiesPanel = new PanelContainer
         {
@@ -744,7 +770,12 @@ public partial class CombatGreyboxController : Control
                 intentText,
                 i == _selectedEnemyIndex,
                 corrupted,
-                enemy.Debt);
+                enemy.Debt,
+                enemy.PhaseIndex,
+                enemy.Strength,
+                enemy.Thorns,
+                enemy.ActiveAuraId,
+                enemy.AuraSuspendedTurns);
             _enemyViews.Add(enemyCard);
         }
 
@@ -940,6 +971,22 @@ public partial class CombatGreyboxController : Control
         CombatSnapshot snap = _bridge.GetSnapshot();
         int? target = (snap.UltimateSlot?.RequiresEnemyTarget ?? false) ? _selectedEnemyIndex : null;
         _bridge.CastUltimate(target);
+        RefreshView();
+    }
+
+    private void OnBossQingFengPressed()
+    {
+        if (_bridge is null) return;
+        _selectedEnemyIndex = 0;
+        _bridge.StartAct1BossCombat("boss_08_qingfeng", seed: 202604, initialInsight: 65);
+        RefreshView();
+    }
+
+    private void OnBossXuanJiZiPressed()
+    {
+        if (_bridge is null) return;
+        _selectedEnemyIndex = 0;
+        _bridge.StartAct1BossCombat("boss_09_xuanjizi", seed: 202604, initialInsight: 65);
         RefreshView();
     }
 

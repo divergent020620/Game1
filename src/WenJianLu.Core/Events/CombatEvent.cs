@@ -37,6 +37,11 @@ public static class CombatEventTypes
     public const string UltimateCast = "UltimateCast";
     public const string PowerRegistered = "PowerRegistered";
     public const string DebtAccrued = "DebtAccrued";
+
+    // Sprint 4 Boss AI events.
+    public const string BossPhaseTransition = "BossPhaseTransition";
+    public const string BossAuraChanged = "BossAuraChanged";
+    public const string BossSpecialHookTriggered = "BossSpecialHookTriggered";
 }
 
 /// <summary>
@@ -307,3 +312,30 @@ public sealed record DebtAccruedEvent(
     int TotalDebt,
     string Reason)
     : CombatEvent(Sequence, TurnNumber, CombatEventTypes.DebtAccrued);
+
+// ---- Sprint 4 immutable Boss AI event contracts ----
+
+public sealed record BossPhaseTransitionEvent(
+    long Sequence,
+    int TurnNumber,
+    string EnemyId,
+    string NewPhaseId,
+    string TransitionIntentName)
+    : CombatEvent(Sequence, TurnNumber, CombatEventTypes.BossPhaseTransition);
+
+public sealed record BossAuraChangedEvent(
+    long Sequence,
+    int TurnNumber,
+    string EnemyId,
+    string AuraId,
+    bool Active,
+    int SuspendedTurns)
+    : CombatEvent(Sequence, TurnNumber, CombatEventTypes.BossAuraChanged);
+
+public sealed record BossSpecialHookTriggeredEvent(
+    long Sequence,
+    int TurnNumber,
+    string EnemyId,
+    string HookId,
+    string Summary)
+    : CombatEvent(Sequence, TurnNumber, CombatEventTypes.BossSpecialHookTriggered);

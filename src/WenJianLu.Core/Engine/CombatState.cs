@@ -66,9 +66,12 @@ public sealed class PlayerState
     internal bool ImmuneAllDamageThisTurn { get; set; }
     internal bool ImmunePollutionThisTurn { get; set; }
     internal bool NegatePollutionThisTurn { get; set; }
+    internal bool ImmuneCostFreezeThisTurn { get; set; }
+    internal bool StarGazeActiveThisTurn { get; set; }
     internal bool NoBlockNextTurn { get; set; }
     internal bool NoBlockThisTurn { get; set; }
     internal int NextTurnExtraDraw { get; set; }
+    internal int NextTurnDrawDelta { get; set; }
     internal int NextTurnGainQi { get; set; }
     internal int NextTurnStartSwordIntent { get; set; }
     internal bool PreventInsightReductionCombat { get; set; }
@@ -90,6 +93,8 @@ public sealed class EnemyState
         MaxPosture = definition.BaseMaxPosture;
         Posture = definition.BaseMaxPosture;
         BoneArmor = definition.BaseBoneArmor;
+        Block = definition.StartBlock;
+        Thorns = definition.BaseThorns;
         EffectiveName = definition.NormalName;
         CurrentIntent = definition.LoopActions[0].Normal;
     }
@@ -112,6 +117,17 @@ public sealed class EnemyState
     public int BoneArmor { get; internal set; }
     public int InternalInjury { get; internal set; }
     public int Debt { get; internal set; }
+    public int CurrentPhaseIndex { get; internal set; }
+    public bool PendingPhaseShift { get; internal set; }
+    public int Strength { get; internal set; }
+    public int Thorns { get; internal set; }
+    public int TempThorns { get; internal set; }
+    public bool ImmuneComboBonusThisTurn { get; internal set; }
+    public bool CleanseDisabled { get; internal set; }
+    public bool DanFireActive { get; internal set; }
+    public string? ActiveAuraId { get; internal set; }
+    public int AuraSuspendedTurns { get; internal set; }
+    public int BlindedTurns { get; internal set; }
     public string EffectiveName { get; internal set; }
     public bool IsCorruptedTier { get; internal set; }
     public bool IsAlive => Hp > 0;
@@ -212,7 +228,12 @@ public sealed class CombatState
                 e.BoneArmor,
                 e.InternalInjury,
                 e.BaseMaxPosture,
-                e.Debt)).ToArray()),
+                e.Debt,
+                e.CurrentPhaseIndex,
+                e.Strength,
+                e.Thorns + e.TempThorns,
+                e.ActiveAuraId,
+                e.AuraSuspendedTurns)).ToArray()),
             Copy(Deck.DrawPile),
             Copy(Deck.Hand),
             Copy(Deck.Limbo),
@@ -264,7 +285,12 @@ public sealed record EnemySnapshot(
     int BoneArmor,
     int InternalInjury,
     int BaseMaxPosture,
-    int Debt = 0);
+    int Debt = 0,
+    int PhaseIndex = 0,
+    int Strength = 0,
+    int Thorns = 0,
+    string? ActiveAuraId = null,
+    int AuraSuspendedTurns = 0);
 
 public sealed record CombatSnapshot(
     int TurnNumber,

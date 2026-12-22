@@ -151,6 +151,25 @@ public partial class CombatEventBridge : Node
         return StartCombat(seed, deck, enemies, 60, 3, 5, initialInsight, insightThreshold, merged, enemyCatalog, kf, ult);
     }
 
+    public CommandResult StartAct1BossCombat(string bossId, ulong seed = 202604, int initialInsight = 65, int insightThreshold = 60)
+    {
+        var (merged, qingCheng, _, _, kungFuCatalog) = LoadSprint3Catalogs();
+        EnemyCatalog act1Enemies = JsonDataLoader.LoadEnemiesFromJson(ReadRequiredJson("res://Data/enemies_act1.json"));
+        if (!act1Enemies.EnemiesById.TryGetValue(bossId, out EnemyDefinition? boss) || boss is null)
+        {
+            throw new InvalidOperationException($"Act 1 Boss '{bossId}' not found in res://Data/enemies_act1.json.");
+        }
+
+        IReadOnlyList<CardDefinition> deck = qingCheng.StarterDeckCardIds.Select(id => merged.CardsById[id]).ToArray();
+        var kf = new KungFuManager();
+        kf.EquipMain(kungFuCatalog.KungfusById["kf_zixia"]);
+        kf.EquipSub(kungFuCatalog.KungfusById["kf_songtao"]);
+        var ult = new UltimateSlotModule();
+        ult.Equip(merged.CardsById["qc_wanjian"]);
+
+        return StartCombat(seed, deck, new[] { boss }, 70, 3, 5, initialInsight, insightThreshold, merged, act1Enemies, kf, ult);
+    }
+
     public CommandResult StartSprint2InteractiveCombat(ulong seed = 202602, int initialInsight = 0, int insightThreshold = 60)
     {
         var (cardCatalog, enemyCatalog) = LoadSprint2Catalogs();
@@ -275,6 +294,9 @@ public partial class CombatEventBridge : Node
         UltimateCastEvent uc => $"【绝学释放】{uc.CardName} (费{uc.CostPaid})",
         PowerRegisteredEvent pr => $"【能力发动】{pr.PowerName}",
         DebtAccruedEvent da => $"{da.EnemyId} 欠账{da.Delta:+#;-#;0} (总{da.TotalDebt})",
+        BossPhaseTransitionEvent bp => $"【Boss转阶段】{bp.EnemyId} → {bp.NewPhaseId} ({bp.TransitionIntentName})",
+        BossAuraChangedEvent ba => $"【Boss光环】{ba.AuraId} {(ba.Active ? "开启" : $"暂停{ba.SuspendedTurns}T")}",
+        BossSpecialHookTriggeredEvent bh => $"【讨薪克制】{bh.Summary}",
         CombatEndedEvent ce => $"战斗结束：{ce.Outcome}",
         _ => e.EventType
     };

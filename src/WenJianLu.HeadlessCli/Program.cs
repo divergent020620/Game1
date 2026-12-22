@@ -64,28 +64,28 @@ internal enum CliScenario
     Sprint1,
     Sprint2,
     Sprint3Bot,
+    Sprint4Run,
 }
 
-internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string? DataDirectory, bool ShowHelp, CliScenario Scenario)
+internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string Archetype, string? DataDirectory, bool ShowHelp, CliScenario Scenario)
 {
     public const int InvalidArgumentsExitCode = 2;
 
     public const string Usage = """
         Usage: WenJianLu.HeadlessCli [options]
-          --scenario <name>   Scenario to run: sprint1 (default seeded starter combat),
-                              sprint2 (fixed demo of combo / parry-stagger / insight 60 / ledger), or
-                              sprint3-bot (dual-archetype 4-build deterministic stress simulation)
-          --seed <ulong>      Master RNG seed for deterministic combat (default: 202601)
-          --turns <int>       Maximum number of full player turns to play, must be >= 1 (default: 3; sprint1 only)
-          --runs <int>        Number of simulated combats for sprint3-bot, must be >= 1 (default: 1000)
-          --data-dir <path>   Directory holding godot/Data JSON files
-                              (default: auto-detect godot/Data from the current directory upwards)
-          -h, --help          Show this help
+          --scenario <name>    Scenario to run: sprint1, sprint2, sprint3-bot, or sprint4-run
+          --seed <ulong>       Master RNG seed for deterministic simulation (default: 202601)
+          --turns <int>        Maximum number of full player turns (default: 3; sprint1 only)
+          --runs <int>         Number of simulated combats for sprint3-bot (default: 1000)
+          --archetype <name>   Archetype for sprint4-run: qingcheng (default) or commoner
+          --data-dir <path>    Directory holding godot/Data JSON files
+          -h, --help           Show this help
 
         Examples:
           dotnet run --project src/WenJianLu.HeadlessCli -- --seed 202601 --turns 3
           dotnet run --project src/WenJianLu.HeadlessCli -- --scenario sprint2 --seed 202602
           dotnet run --project src/WenJianLu.HeadlessCli -- --scenario sprint3-bot --runs 1000 --seed 202603
+          dotnet run --project src/WenJianLu.HeadlessCli -- --scenario sprint4-run --seed 202604 --archetype qingcheng
         """;
 
     public static bool TryParse(string[] args, out CliOptions options, out string? error)
@@ -93,11 +93,12 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string? DataD
         ulong seed = Program.DefaultSeed;
         int turns = Program.DefaultTurns;
         int runs = Program.DefaultBotRuns;
+        string archetype = "QINGCHENG";
         string? dataDirectory = null;
         bool showHelp = false;
         CliScenario scenario = CliScenario.Sprint1;
 
-        options = new CliOptions(seed, turns, runs, null, false, scenario);
+        options = new CliOptions(seed, turns, runs, archetype, null, false, scenario);
         error = null;
 
         for (int index = 0; index < args.Length; index++)
@@ -132,9 +133,20 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string? DataD
                     if (!TryReadValue(args, ref index, name, inlineValue, out string scenarioText, out error)) return false;
                     if (!TryParseScenario(scenarioText, out scenario))
                     {
-                        error = $"invalid --scenario value '{scenarioText}': expected 'sprint1', 'sprint2', or 'sprint3-bot'";
+                        error = $"invalid --scenario value '{scenarioText}': expected 'sprint1', 'sprint2', 'sprint3-bot', or 'sprint4-run'";
                         return false;
                     }
+                    break;
+
+                case "--archetype":
+                    if (!TryReadValue(args, ref index, name, inlineValue, out string archText, out error)) return false;
+                    string normArch = archText.Trim().ToUpperInvariant();
+                    if (normArch is not ("QINGCHENG" or "COMMONER"))
+                    {
+                        error = $"invalid --archetype value '{archText}': expected 'qingcheng' or 'commoner'";
+                        return false;
+                    }
+                    archetype = normArch;
                     break;
 
                 case "--runs":
@@ -182,7 +194,7 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string? DataD
             }
         }
 
-        options = new CliOptions(seed, turns, runs, dataDirectory, showHelp, scenario);
+        options = new CliOptions(seed, turns, runs, archetype, dataDirectory, showHelp, scenario);
         return true;
     }
 
@@ -198,6 +210,9 @@ internal sealed record CliOptions(ulong Seed, int Turns, int Runs, string? DataD
                 return true;
             case "sprint3-bot":
                 scenario = CliScenario.Sprint3Bot;
+                return true;
+            case "sprint4-run":
+                scenario = CliScenario.Sprint4Run;
                 return true;
             default:
                 scenario = CliScenario.Sprint1;
@@ -237,6 +252,8 @@ internal static class DataDirectoryLocator
     public const string QingChengCardsFileName = "cards_qingcheng.json";
     public const string CommonerCardsFileName = "cards_commoner.json";
     public const string KungFuFileName = "kungfu.json";
+    public const string Act1EnemiesFileName = "enemies_act1.json";
+    public const string Act1EncountersFileName = "encounters_act1.json";
 
     public static bool TryResolve(string? explicitDirectory, CliScenario scenario, out string dataDirectory, out string error)
     {
@@ -244,6 +261,7 @@ internal static class DataDirectoryLocator
         {
             CliScenario.Sprint2 => [Sprint2CardsFileName, Sprint2EnemiesFileName],
             CliScenario.Sprint3Bot => [Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Sprint2EnemiesFileName, KungFuFileName],
+            CliScenario.Sprint4Run => [Sprint2CardsFileName, QingChengCardsFileName, CommonerCardsFileName, Act1EnemiesFileName, KungFuFileName, Act1EncountersFileName],
             _ => [CardsFileName, EnemiesFileName],
         };
 

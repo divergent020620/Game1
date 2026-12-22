@@ -236,9 +236,20 @@ public sealed class CombatActionContext
             }
 
             int raw = Math.Max(0, checked(amount + flatAttackBonus));
+            if (enemy.ImmuneComboBonusThisTurn
+                && sourceId == "player"
+                && ActiveSourceCard is not null
+                && ActiveSourceCard.ComboRole is "CHAINER" or "FINISHER")
+            {
+                percentBonus = 0;
+            }
             if (percentBonus > 0)
             {
                 raw = (int)((long)raw * (100 + percentBonus) / 100);
+            }
+            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveWoodenPuppet && _insight.IsCorruptedTier && sourceId == "player")
+            {
+                raw = (int)((long)raw * 125 / 100);
             }
             if (enemy.VulnerableTurns > 0)
             {
@@ -273,6 +284,40 @@ public sealed class CombatActionContext
                 enemy.Hp -= trueLoss;
                 _emit(new DamageDealtEvent(_nextSeq(), _state.TurnNumber, sourceId, enemy.EnemyId, auditBonus, 0, trueLoss, enemy.Hp, enemy.Block));
                 auditBonus = 0;
+            }
+
+            // Sprint 4: Act 1 enemy reactive passives on player hit
+            if (sourceId == "player")
+            {
+                if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveAlchemyNun
+                    && ActiveSourceCard is not null
+                    && string.Equals(ActiveSourceCard.Archetype, "COMMONER", StringComparison.OrdinalIgnoreCase)
+                    && enemy.DanFireActive)
+                {
+                    enemy.DanFireActive = false;
+                    enemy.TempThorns = 0;
+                }
+
+                if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveWoodenPuppet && _insight.IsCorruptedTier)
+                {
+                    ModifyInsight(2);
+                }
+
+                if (enemy.Hp > 0 && _state.Outcome == CombatOutcome.Ongoing)
+                {
+                    if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveAlchemyNun && enemy.DanFireActive)
+                    {
+                        ApplyStatus("player", "INTERNAL_INJURY", 2);
+                    }
+                    else
+                    {
+                        int totalThorns = enemy.Thorns + enemy.TempThorns;
+                        if (totalThorns > 0)
+                        {
+                            ApplyDamageToPlayer(enemy.EnemyId, totalThorns, ignoreBlock: false);
+                        }
+                    }
+                }
             }
         }
     }
@@ -841,6 +886,9 @@ public sealed class CombatActionContext
                 case "NEGATE_POLLUTION_TURN":
                     _state.Player.NegatePollutionThisTurn = true;
                     break;
+                case "IMMUNE_COST_FREEZE_TURN":
+                    _state.Player.ImmuneCostFreezeThisTurn = true;
+                    break;
                 case "NO_BLOCK_NEXT_TURN":
                     _state.Player.NoBlockNextTurn = true;
                     break;
@@ -984,6 +1032,21 @@ public sealed class CombatActionContext
             ExecuteFreeAuditLedger("KungFuYanhuoStaggerAudit");
         }
 
+        // Sprint 4: Boss XuanJiZi stagger break blinds eye for 2 turns, clears thorns & StarGaze, and grants +2 Qi!
+        if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveXuanJiZi)
+        {
+            enemy.BlindedTurns = 2;
+            enemy.TempThorns = 0;
+            if (enemy.ActiveAuraId == BossAiController.AuraStarGaze)
+            {
+                enemy.AuraSuspendedTurns = Math.Max(enemy.AuraSuspendedTurns, 2);
+                _emit(new BossAuraChangedEvent(_nextSeq(), _state.TurnNumber, enemy.EnemyId, enemy.ActiveAuraId, false, enemy.AuraSuspendedTurns));
+            }
+            GainQi(2);
+            _emit(new BossSpecialHookTriggeredEvent(_nextSeq(), _state.TurnNumber, enemy.EnemyId, "XUANJIZI_BLIND_EYE",
+                "戳瞎裂穹独眼：清除反震与星光凝视 2 回合，回复 2 点真气！"));
+        }
+
         if (_insight.IsCorruptedTier && enemy.Definition.OnStaggerBreakSelfDamage > 0)
         {
             DealDamage(enemy.EnemyId, "player", enemy.Definition.OnStaggerBreakSelfDamage, ignoreBlock: true);
@@ -1003,6 +1066,14 @@ public sealed class CombatActionContext
         int effectiveDamage = intent.Damage;
         if (effectiveDamage > 0)
         {
+            effectiveDamage = checked(effectiveDamage + enemy.Strength);
+            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveAlchemyNun && _insight.IsCorruptedTier)
+            {
+                int deckPollution = _state.Deck.DrawPile.Count(c => c.Definition.IsPollution)
+                    + _state.Deck.Hand.Count(c => c.Definition.IsPollution)
+                    + _state.Deck.DiscardPile.Count(c => c.Definition.IsPollution);
+                effectiveDamage = checked(effectiveDamage + deckPollution * 2);
+            }
             if (enemy.AttackDownThisTurn > 0) effectiveDamage = Math.Max(0, effectiveDamage - enemy.AttackDownThisTurn);
             if (enemy.WeakTurns > 0) effectiveDamage = (int)((long)effectiveDamage * 75 / 100);
             // 《算盘心法》觉醒态：敌人每有 5 层欠账伤害 -10%（上限 40%）
@@ -1016,12 +1087,28 @@ public sealed class CombatActionContext
                 ApplyDamageToPlayer(enemy.EnemyId, effectiveDamage, intent.Pierce);
                 _checkOutcome();
                 if (_state.Outcome != CombatOutcome.Ongoing) return;
+                if (intent.DiscardRandomHandOnHit && _state.Deck.Hand.Count > 0)
+                {
+                    int idx = _rng.AiRng.NextInt(_state.Deck.Hand.Count);
+                    var victim = _state.Deck.Hand[idx];
+                    _state.Deck.Move(victim, CardZone.Hand, CardZone.DiscardPile, "EnemyHitDiscard", _emit, _nextSeq, _state.TurnNumber);
+                }
             }
         }
 
         if (intent.InternalInjury > 0)
         {
             ApplyStatus("player", "INTERNAL_INJURY", intent.InternalInjury);
+        }
+
+        if (intent.PlayerWeakTurns > 0)
+        {
+            ApplyStatus("player", "WEAK", intent.PlayerWeakTurns);
+        }
+
+        if (intent.PlayerInsightDelta != 0)
+        {
+            ModifyInsight(intent.PlayerInsightDelta);
         }
 
         if (!string.IsNullOrWhiteSpace(intent.InjectCardId) && intent.InjectCount > 0)
@@ -1050,6 +1137,15 @@ public sealed class CombatActionContext
                         ComputeCounterDamage(plan),
                         PredictPostureBroken(enemy, plan.Stance.CounterEffects) ? 1 : 0));
 
+                    // Sprint 4: Act 1 Soft Parry special counters
+                    if (plan.Stance.Style == ParryStyle.Soft && _insight.IsCorruptedTier)
+                    {
+                        if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveSweeper)
+                            enemy.CleanseDisabled = true;
+                        if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveDisciplineElder)
+                            enemy.Strength = 0;
+                    }
+
                     // 《脚夫行气诀》2 重：触发招架追加 3 层欠账
                     if (HasActiveKungFuNormalLevel("kf_jiaofu", 2) && enemy.Hp > 0)
                     {
@@ -1067,6 +1163,127 @@ public sealed class CombatActionContext
         if (_insight.IsCorruptedTier && style == IntentStyle.Fast && !string.IsNullOrWhiteSpace(enemy.Definition.OnFastHitInjectCardId))
         {
             InjectCard(enemy.Definition.OnFastHitInjectCardId!, "DISCARD_PILE", 1);
+        }
+    }
+
+    /// <summary>Executes Sprint 4 non-damage utility fields on an enemy intent (strength, cleanse, thorns, auras, ally buffs, etc.).</summary>
+    public void ExecuteEnemyUtilityIntent(string enemyId, EnemyIntentDefinition intent)
+    {
+        EnsureExecuting();
+        if (_state.Outcome != CombatOutcome.Ongoing) return;
+        var enemy = FindEnemy(enemyId);
+        if (enemy.Hp <= 0) return;
+
+        if (intent.SelfStrength != 0)
+        {
+            enemy.Strength = Math.Max(0, enemy.Strength + intent.SelfStrength);
+            _emit(new StatusAppliedEvent(_nextSeq(), _state.TurnNumber, enemy.EnemyId, "STRENGTH", intent.SelfStrength, enemy.Strength));
+        }
+
+        if (intent.CleanseDebuffs && !enemy.CleanseDisabled)
+        {
+            enemy.InternalInjury = 0;
+            enemy.WeakTurns = 0;
+            enemy.VulnerableTurns = 0;
+        }
+
+        if (intent.HalveSelfInternalInjury && enemy.InternalInjury > 0)
+        {
+            enemy.InternalInjury /= 2;
+        }
+
+        if (intent.ResetPosture)
+        {
+            enemy.Posture = Math.Max(1, enemy.MaxPosture);
+            _emit(new PostureChangedEvent(_nextSeq(), _state.TurnNumber, enemy.EnemyId, 0, enemy.Posture, enemy.MaxPosture));
+        }
+
+        if (intent.Thorns > 0)
+        {
+            enemy.TempThorns = intent.Thorns;
+            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveAlchemyNun)
+            {
+                enemy.DanFireActive = true;
+            }
+        }
+
+        if (intent.ImmuneComboBonus)
+        {
+            enemy.ImmuneComboBonusThisTurn = true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(intent.EnableAura))
+        {
+            enemy.ActiveAuraId = intent.EnableAura;
+            enemy.AuraSuspendedTurns = 0;
+            _emit(new BossAuraChangedEvent(_nextSeq(), _state.TurnNumber, enemy.EnemyId, intent.EnableAura!, true, 0));
+        }
+
+        if (intent.PlayerDrawDelta != 0)
+        {
+            _state.Player.NextTurnDrawDelta += intent.PlayerDrawDelta;
+        }
+
+        if (intent.RandomHandCostMod != 0 && _state.Deck.Hand.Count > 0 && !_state.Player.ImmuneCostFreezeThisTurn)
+        {
+            var playable = _state.Deck.Hand.Where(c => !c.Definition.Unplayable).ToArray();
+            if (playable.Length > 0)
+            {
+                var targetCard = playable[_rng.AiRng.NextInt(playable.Length)];
+                int cur = targetCard.TurnCostOverride ?? _insight.GetEffectiveCardState(targetCard.Definition).Cost;
+                targetCard.TurnCostOverride = Math.Max(0, cur + intent.RandomHandCostMod);
+            }
+        }
+
+        if (intent.AllyStrengthBuff > 0 || intent.AllyBlockBuff > 0)
+        {
+            foreach (var ally in _state.Enemies)
+            {
+                if (ally.Hp <= 0 || ReferenceEquals(ally, enemy)) continue;
+                if (intent.AllyStrengthBuff > 0) ally.Strength += intent.AllyStrengthBuff;
+                if (intent.AllyBlockBuff > 0) GainBlock(ally.EnemyId, intent.AllyBlockBuff);
+            }
+        }
+
+        if (intent.OnNotStaggeredInjectWhisper && !enemy.IsStunned)
+        {
+            InjectCard("pol_whisper", "DISCARD_PILE", 1);
+        }
+    }
+
+    /// <summary>Executes Sprint 4 Wage Ledger【核对账目】special counter hooks against Act 1 enemies &amp; Bosses.</summary>
+    public void ExecuteLedgerAuditBossHooks()
+    {
+        EnsureExecuting();
+        if (_state.Outcome != CombatOutcome.Ongoing) return;
+        foreach (var enemy in _state.Enemies)
+        {
+            if (enemy.Hp <= 0) continue;
+
+            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveQingFeng && _insight.IsCorruptedTier)
+            {
+                BreakPosture(enemy.EnemyId, 4);
+                if (enemy.ActiveAuraId == BossAiController.AuraBalanceBooks)
+                {
+                    enemy.AuraSuspendedTurns = 2;
+                    _emit(new BossAuraChangedEvent(_nextSeq(), _state.TurnNumber, enemy.EnemyId, enemy.ActiveAuraId, false, 2));
+                }
+                _emit(new BossSpecialHookTriggeredEvent(_nextSeq(), _state.TurnNumber, enemy.EnemyId, "QINGFENG_SMASH_ABACUS",
+                    "少拨你那烂算盘，三月十五一共八百文！（震碎算盘 -4 定力，暂停【平账】2 回合）"));
+            }
+            else if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveGatekeeper && _insight.IsCorruptedTier)
+            {
+                if (_state.Player.NextTurnDrawDelta < 0) _state.Player.NextTurnDrawDelta = 0;
+                _emit(new BossSpecialHookTriggeredEvent(_nextSeq(), _state.TurnNumber, enemy.EnemyId, "GATEKEEPER_CLEAR_DELAY",
+                    "核对账目打断了笑面剥皮客的抽牌减益！"));
+            }
+            else if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveAlchemyNun && enemy.DanFireActive)
+            {
+                enemy.DanFireActive = false;
+                enemy.TempThorns = 0;
+                _emit(new BossSpecialHookTriggeredEvent(_nextSeq(), _state.TurnNumber, enemy.EnemyId, "ALCHEMY_EXTINGUISH_DANFIRE",
+                    "核对账目熄灭了丹房护体丹火！"));
+            }
         }
     }
 

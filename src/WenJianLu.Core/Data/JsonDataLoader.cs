@@ -238,43 +238,80 @@ public static class JsonDataLoader
             }
 
             string? onFastHitInjectCardId = ReadOptionalString(enemyObject, "onFastHitInjectCardId", enemyPath);
+            string? specialPassiveId = ReadOptionalString(enemyObject, "specialPassiveId", enemyPath);
+            int startBlock = ReadOptionalInt32(enemyObject, "startBlock", enemyPath, 0);
+            if (startBlock < 0)
+            {
+                throw Invalid($"{enemyPath}.startBlock", "Enemy start block cannot be negative.");
+            }
+            int baseThorns = ReadOptionalInt32(enemyObject, "baseThorns", enemyPath, 0);
+            if (baseThorns < 0)
+            {
+                throw Invalid($"{enemyPath}.baseThorns", "Enemy base thorns cannot be negative.");
+            }
 
             string normalName = ReadRequiredString(enemyObject, "normalName", enemyPath);
             string corruptedName = ReadRequiredString(enemyObject, "corruptedName", enemyPath);
-            var loopElements = ReadRequiredArray(enemyObject, "loopActions", enemyPath);
-            if (loopElements.GetArrayLength() == 0)
+
+            IReadOnlyList<EnemyPhaseDefinition>? phases = null;
+            if (enemyObject.TryGetProperty("phases", out var phasesElement) && phasesElement.ValueKind != JsonValueKind.Null)
             {
-                throw Invalid($"{enemyPath}.loopActions", "Enemy intent loop must contain at least one action.");
+                if (phasesElement.ValueKind != JsonValueKind.Array || phasesElement.GetArrayLength() == 0)
+                {
+                    throw Invalid($"{enemyPath}.phases", "Enemy phases must be a non-empty JSON array.");
+                }
+
+                var phaseList = new List<EnemyPhaseDefinition>(phasesElement.GetArrayLength());
+                int phaseIndex = 0;
+                foreach (var phaseElement in phasesElement.EnumerateArray())
+                {
+                    string phasePath = $"{enemyPath}.phases[{phaseIndex}]";
+                    var phaseObj = RequireObject(phaseElement, phasePath);
+                    string phaseId = ReadRequiredString(phaseObj, "phaseId", phasePath);
+                    double? threshold = null;
+                    if (phaseObj.TryGetProperty("nextPhaseThresholdHpRatio", out var thrEl) && thrEl.ValueKind != JsonValueKind.Null)
+                    {
+                        if (thrEl.ValueKind != JsonValueKind.Number || !thrEl.TryGetDouble(out double thrVal) || thrVal <= 0.0 || thrVal >= 1.0)
+                        {
+                            throw Invalid($"{phasePath}.nextPhaseThresholdHpRatio", "Threshold HP ratio must be between 0 and 1 (exclusive).");
+                        }
+                        threshold = thrVal;
+                    }
+
+                    EnemyLoopActionDefinition? transitionAction = null;
+                    if (phaseObj.TryGetProperty("transitionAction", out var transEl) && transEl.ValueKind != JsonValueKind.Null)
+                    {
+                        transitionAction = ReadEnemyLoopAction(transEl, $"{phasePath}.transitionAction", allowDefaultStep: true);
+                    }
+
+                    var phaseLoopElements = ReadRequiredArray(phaseObj, "loopActions", phasePath);
+                    if (phaseLoopElements.GetArrayLength() == 0)
+                    {
+                        throw Invalid($"{phasePath}.loopActions", "Phase loopActions must contain at least one action.");
+                    }
+                    var phaseLoops = ReadEnemyLoopActionList(phaseLoopElements, $"{phasePath}.loopActions");
+                    phaseList.Add(new EnemyPhaseDefinition(phaseId, threshold, transitionAction, phaseLoops));
+                    phaseIndex++;
+                }
+                phases = phaseList.AsReadOnly();
             }
 
-            var loopActions = new List<EnemyLoopActionDefinition>();
-            var steps = new HashSet<int>();
-            int actionIndex = 0;
-            foreach (var loopElement in loopElements.EnumerateArray())
+            IReadOnlyList<EnemyLoopActionDefinition> loopActions;
+            if (enemyObject.TryGetProperty("loopActions", out var loopElements) && loopElements.ValueKind != JsonValueKind.Null)
             {
-                string actionPath = $"{enemyPath}.loopActions[{actionIndex}]";
-                var actionObject = RequireObject(loopElement, actionPath);
-                int step = ReadRequiredInt32(actionObject, "step", actionPath);
-                if (step < 0)
+                if (loopElements.ValueKind != JsonValueKind.Array || loopElements.GetArrayLength() == 0)
                 {
-                    throw Invalid($"{actionPath}.step", "Loop action step cannot be negative.");
+                    throw Invalid($"{enemyPath}.loopActions", "Enemy intent loop must contain at least one action.");
                 }
-
-                if (!steps.Add(step))
-                {
-                    throw Invalid($"{actionPath}.step", $"Duplicate loop action step '{step}'.");
-                }
-
-                var normalElement = ReadRequiredProperty(actionObject, "normal", actionPath);
-                var normal = ReadEnemyIntent(normalElement, $"{actionPath}.normal");
-                EnemyIntentDefinition? corrupted = null;
-                if (actionObject.TryGetProperty("corrupted", out var corruptedElement) && corruptedElement.ValueKind != JsonValueKind.Null)
-                {
-                    corrupted = ReadEnemyIntent(corruptedElement, $"{actionPath}.corrupted");
-                }
-
-                loopActions.Add(new EnemyLoopActionDefinition(step, normal, corrupted));
-                actionIndex++;
+                loopActions = ReadEnemyLoopActionList(loopElements, $"{enemyPath}.loopActions");
+            }
+            else if (phases is { Count: > 0 })
+            {
+                loopActions = phases[0].LoopActions;
+            }
+            else
+            {
+                throw Invalid($"{enemyPath}.loopActions", "Required field is missing.");
             }
 
             enemiesById.Add(id, new EnemyDefinition(
@@ -289,7 +326,11 @@ public static class JsonDataLoader
                 corruptedMaxPosture,
                 baseBoneArmor,
                 onStaggerBreakSelfDamage,
-                onFastHitInjectCardId));
+                onFastHitInjectCardId,
+                phases,
+                specialPassiveId,
+                startBlock,
+                baseThorns));
             enemyIndex++;
         }
 
@@ -668,6 +709,47 @@ public static class JsonDataLoader
         return ReadEffectList(property, nestedLocation, cardId, allowedOps, depth + 1, ownerKind);
     }
 
+    private static IReadOnlyList<EnemyLoopActionDefinition> ReadEnemyLoopActionList(JsonElement loopElements, string location)
+    {
+        var loopActions = new List<EnemyLoopActionDefinition>();
+        var steps = new HashSet<int>();
+        int actionIndex = 0;
+        foreach (var loopElement in loopElements.EnumerateArray())
+        {
+            string actionPath = $"{location}[{actionIndex}]";
+            var action = ReadEnemyLoopAction(loopElement, actionPath, allowDefaultStep: false);
+            if (!steps.Add(action.Step))
+            {
+                throw Invalid($"{actionPath}.step", $"Duplicate loop action step '{action.Step}'.");
+            }
+            loopActions.Add(action);
+            actionIndex++;
+        }
+        return loopActions;
+    }
+
+    private static EnemyLoopActionDefinition ReadEnemyLoopAction(JsonElement loopElement, string actionPath, bool allowDefaultStep)
+    {
+        var actionObject = RequireObject(loopElement, actionPath);
+        int step = allowDefaultStep
+            ? ReadOptionalInt32(actionObject, "step", actionPath, 0)
+            : ReadRequiredInt32(actionObject, "step", actionPath);
+        if (step < 0)
+        {
+            throw Invalid($"{actionPath}.step", "Loop action step cannot be negative.");
+        }
+
+        var normalElement = ReadRequiredProperty(actionObject, "normal", actionPath);
+        var normal = ReadEnemyIntent(normalElement, $"{actionPath}.normal");
+        EnemyIntentDefinition? corrupted = null;
+        if (actionObject.TryGetProperty("corrupted", out var corruptedElement) && corruptedElement.ValueKind != JsonValueKind.Null)
+        {
+            corrupted = ReadEnemyIntent(corruptedElement, $"{actionPath}.corrupted");
+        }
+
+        return new EnemyLoopActionDefinition(step, normal, corrupted);
+    }
+
     private static EnemyIntentDefinition ReadEnemyIntent(JsonElement intentElement, string location)
     {
         var intentObject = RequireObject(intentElement, location);
@@ -706,7 +788,27 @@ public static class JsonDataLoader
             throw Invalid($"{location}.internalInjury", "Intent internal injury cannot be negative.");
         }
 
-        return new EnemyIntentDefinition(name, style, damage, block, hits, pierce, injectCardId, injectCount, injectZone, internalInjury);
+        int selfStrength = ReadOptionalInt32(intentObject, "selfStrength", location, 0);
+        bool cleanseDebuffs = ReadOptionalBoolean(intentObject, "cleanseDebuffs", location, false);
+        bool resetPosture = ReadOptionalBoolean(intentObject, "resetPosture", location, false);
+        int thorns = ReadOptionalInt32(intentObject, "thorns", location, 0);
+        string? enableAura = ReadOptionalString(intentObject, "enableAura", location);
+        int playerWeakTurns = ReadOptionalInt32(intentObject, "playerWeakTurns", location, 0);
+        int playerDrawDelta = ReadOptionalInt32(intentObject, "playerDrawDelta", location, 0);
+        int playerInsightDelta = ReadOptionalInt32(intentObject, "playerInsightDelta", location, 0);
+        int randomHandCostMod = ReadOptionalInt32(intentObject, "randomHandCostMod", location, 0);
+        int allyStrengthBuff = ReadOptionalInt32(intentObject, "allyStrengthBuff", location, 0);
+        int allyBlockBuff = ReadOptionalInt32(intentObject, "allyBlockBuff", location, 0);
+        bool immuneComboBonus = ReadOptionalBoolean(intentObject, "immuneComboBonus", location, false);
+        bool halveSelfInternalInjury = ReadOptionalBoolean(intentObject, "halveSelfInternalInjury", location, false);
+        bool discardRandomHandOnHit = ReadOptionalBoolean(intentObject, "discardRandomHandOnHit", location, false);
+        bool onNotStaggeredInjectWhisper = ReadOptionalBoolean(intentObject, "onNotStaggeredInjectWhisper", location, false);
+
+        return new EnemyIntentDefinition(
+            name, style, damage, block, hits, pierce, injectCardId, injectCount, injectZone, internalInjury,
+            selfStrength, cleanseDebuffs, resetPosture, thorns, enableAura, playerWeakTurns, playerDrawDelta,
+            playerInsightDelta, randomHandCostMod, allyStrengthBuff, allyBlockBuff, immuneComboBonus,
+            halveSelfInternalInjury, discardRandomHandOnHit, onNotStaggeredInjectWhisper);
     }
 
     private static JsonDocument ParseDocument(string json, string dataKind)

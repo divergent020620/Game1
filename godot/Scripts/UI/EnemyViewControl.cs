@@ -48,7 +48,12 @@ public partial class EnemyViewControl : PanelContainer
         string intentText,
         bool isSelected,
         bool isCorruptedTier,
-        int debt = 0)
+        int debt = 0,
+        int phaseIndex = 0,
+        int strength = 0,
+        int thorns = 0,
+        string? activeAuraId = null,
+        int auraSuspendedTurns = 0)
     {
         EnsureStructure();
         _enemyIndex = enemyIndex;
@@ -59,18 +64,27 @@ public partial class EnemyViewControl : PanelContainer
         Color primary = GreyboxThemeFactory.GetPrimaryTextColor(isCorruptedTier);
         Color muted = GreyboxThemeFactory.GetMutedTextColor(isCorruptedTier);
 
+        string phaseTag = phaseIndex > 0 ? $" [P{phaseIndex + 1}]" : string.Empty;
         string aliveTag = hp <= 0 ? " [已击倒]" : (isSelected ? " [当前目标]" : string.Empty);
-        _nameLabel!.Text = $"{effectiveName}{aliveTag}";
+        _nameLabel!.Text = $"{effectiveName}{phaseTag}{aliveTag}";
         _nameLabel.AddThemeColorOverride("font_color", isCorruptedTier ? GreyboxThemeFactory.CrimsonFlameAccent : primary);
 
         string boneText = boneArmor > 0 ? $" | 骨甲 {boneArmor}" : string.Empty;
         string injuryText = internalInjury > 0 ? $" | 内伤 {internalInjury}" : string.Empty;
         string debtText = debt > 0 ? $" | 欠账 {debt}" : string.Empty;
-        _statsLabel!.Text = $"气血 {hp}/{maxHp} | 架势 {block}{boneText}{injuryText}{debtText}";
+        string strText = strength > 0 ? $" | 力+{strength}" : string.Empty;
+        string thornsText = thorns > 0 ? $" | 反震{thorns}" : string.Empty;
+        _statsLabel!.Text = $"气血 {hp}/{maxHp} | 架势 {block}{boneText}{injuryText}{debtText}{strText}{thornsText}";
         _statsLabel.AddThemeColorOverride("font_color", debt > 0 ? GreyboxThemeFactory.DebtAccent : primary);
 
+        string auraTag = string.Empty;
+        if (!string.IsNullOrEmpty(activeAuraId))
+        {
+            string auraLabel = activeAuraId == "aura_balance_books" ? "平账" : activeAuraId == "aura_star_gaze" ? "星光凝视" : activeAuraId;
+            auraTag = auraSuspendedTurns > 0 ? $" [{auraLabel}暂停{auraSuspendedTurns}T]" : $" [光环:{auraLabel}]";
+        }
         string staggerTag = isStunned ? $" [门户大开·眩晕 易伤+50%({vulnerableTurns}T)]" : string.Empty;
-        _postureLabel!.Text = $"定力 {posture}/{maxPosture}{staggerTag}";
+        _postureLabel!.Text = $"定力 {posture}/{maxPosture}{staggerTag}{auraTag}";
         _postureLabel.AddThemeColorOverride("font_color", isStunned ? GreyboxThemeFactory.GoldFlameAccent : muted);
 
         _intentLabel!.Text = $"意图：{intentText}";

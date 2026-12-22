@@ -81,6 +81,11 @@ public static class CombatStateHasher
                 writer.Write(enemy.BoneArmor);
                 writer.Write(enemy.InternalInjury);
                 writer.Write(enemy.Debt);
+                writer.Write(enemy.PhaseIndex);
+                writer.Write(enemy.Strength);
+                writer.Write(enemy.Thorns);
+                writer.Write(enemy.ActiveAuraId ?? string.Empty);
+                writer.Write(enemy.AuraSuspendedTurns);
                 writer.Write(enemy.IntentLoopIndex);
                 writer.Write(enemy.CurrentIntent.Name);
                 writer.Write(enemy.CurrentIntent.Style);
@@ -127,6 +132,7 @@ public static class CombatStateHasher
                     writer.Write(card.Definition.Id);
                     writer.Write(card.Upgraded);
                     writer.Write(card.RuntimeCounter);
+                    writer.Write(card.TurnCostOverride ?? -1);
                 }
             }
 

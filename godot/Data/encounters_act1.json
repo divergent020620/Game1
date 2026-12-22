@@ -1,0 +1,238 @@
+{
+  "$schema": "https://wenjianlu.dev/schemas/encounter.v1.json",
+  "encounters": [
+    {
+      "id": "enc_01_tea_stall",
+      "act": 1,
+      "title": "山道茶棚的“迎客茶”",
+      "normalText": "道观山门外的茶棚摆着一壶滚烫松针茶，哑巴道童笑眯眯递来粗瓷碗：“远来是客，喝口青城灵茶解乏。”",
+      "corruptedText": "粗瓷碗里飘着的根本不是松针，是一截截泡得发白的细长手指甲，水面还浮着几粒眨动的黑墨星斑。",
+      "options": [
+        {
+          "id": "drink_tea",
+          "label": "一饮而尽（回20血，窥真+10，塞1张呓语）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "hpDelta": 20,
+            "insightDelta": 10,
+            "injectCardId": "pol_whisper",
+            "resultText": "茶汤苦中带腥，伤口迅速愈合，但耳边开始响起细碎低语。"
+          }
+        },
+        {
+          "id": "plain_water",
+          "label": "只讨碗白水（回8血，窥真不变）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "hpDelta": 8,
+            "resultText": "你只要了碗凉白开润喉，稳稳当当继续上山。"
+          }
+        },
+        {
+          "id": "flip_table",
+          "label": "一巴掌掀翻茶摊（需窥真≥60或携带市井牌：银两+45，窥真-4）",
+          "condition": "HAS_COMMONER_OR_INSIGHT_60",
+          "outcome": {
+            "silverDelta": 45,
+            "insightDelta": -4,
+            "resultText": "你掀翻桌案吓退哑巴道童，从桌底暗格摸出 45 两碎银，心里痛快不少。"
+          }
+        }
+      ]
+    },
+    {
+      "id": "enc_02_collapsed_shed",
+      "act": 1,
+      "specialTag": "LAOWANG_HAMMER",
+      "title": "后山塌方工棚",
+      "normalText": "三个月前你们修筑祭坛时搭的草棚已经塌了半边，泥里埋着一把崩口的夯土铁锤和半截沾满黑灰的包工蓝布袖。",
+      "corruptedText": "蓝布袖口内侧被指甲死死抠出了血字——“别挖黑石！石缝里在长肉！道士们拿活人喂地基！”",
+      "options": [
+        {
+          "id": "search_clues",
+          "label": "细细翻找工友踪迹（获得【老王铁锤图谱】，最大生命+4，窥真+8）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "maxHpDelta": 4,
+            "hpDelta": 4,
+            "insightDelta": 8,
+            "addStoryFlag": "LAOWANG_CLUE_1",
+            "resultText": "你收好崩口铁锤图谱与蓝布袖口，记下了老王失踪的线索。"
+          }
+        },
+        {
+          "id": "take_tools",
+          "label": "只拿走埋在土里的家伙事（获得1张随机市井稀有牌，跳过老王支线）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "grantRandomRareCardArchetype": "COMMONER",
+            "resultText": "你从泥土里掘出一件趁手的市井家伙事，拍拍灰上路了。"
+          }
+        },
+        {
+          "id": "record_ledger",
+          "label": "记进工钱账本（市井开局/已有线索：获图谱+银两+30+最大生命+4）",
+          "condition": "HAS_LAOWANG_FLAG_OR_COMMONER",
+          "outcome": {
+            "maxHpDelta": 4,
+            "hpDelta": 4,
+            "silverDelta": 30,
+            "addStoryFlag": "LAOWANG_CLUE_1",
+            "resultText": "你将老王这笔血账郑重记入工钱账本，并顺手收起工棚遗留的 30 两工钱。"
+          }
+        }
+      ]
+    },
+    {
+      "id": "enc_03_wounded_swordsman",
+      "act": 1,
+      "title": "破亭里的“重伤剑客”",
+      "normalText": "一名青衣剑客靠在石柱上气若游丝，怀里抱紧一卷秘籍：“少侠，青城内斗……我这门压箱底剑法不愿失传，你拿去吧。”",
+      "corruptedText": "他压根不是受了剑伤——胸口正往外钻出半透明的苍白剑骨，他想把手里那团跳动的寄生剑胚塞进下一个活人体内。",
+      "options": [
+        {
+          "id": "inherit_ultimate",
+          "label": "脱胎换骨·继承绝学（获1张随机绝学，窥真+14，塞1张呓语）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "grantRandomUltimate": true,
+            "insightDelta": 14,
+            "injectCardId": "pol_whisper",
+            "resultText": "剑诀刚入手便泛起诡异微光，你强记下绝学要旨，却觉眼底阵阵发烫。"
+          }
+        },
+        {
+          "id": "demand_fee",
+          "label": "先要诊金和跑腿费（银两+70，窥真不变）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "silverDelta": 70,
+            "resultText": "“秘籍不顶饭吃，先把跑腿费结了。”你揣走 70 两碎银转身离开。"
+          }
+        },
+        {
+          "id": "mercy_kill",
+          "label": "顺势一刀送他解脱（需窥真≥60：触发残血寄生体战斗，胜出获稀有牌且窥真-5）",
+          "condition": "INSIGHT_AT_LEAST_60",
+          "outcome": {
+            "insightDelta": -5,
+            "grantRandomRareCardArchetype": "ANY",
+            "triggerAmbushEnemyId": "enemy_01_sword_boy",
+            "resultText": "你看穿寄生剑胚的骗局，拔刀斩向畸变剑客！"
+          }
+        }
+      ]
+    },
+    {
+      "id": "enc_04_mist_senior",
+      "act": 1,
+      "title": "松林雾中的“授业师兄”",
+      "normalText": "晨雾中立着一位背负长剑的道长，招手道：“我看你根骨尚可，那套庄稼把式吐纳太误事，不如转修我青城内功？”",
+      "corruptedText": "他的影子在雾里足足长出六条手臂，正不断把紫色星尘往自己天灵盖里灌。",
+      "options": [
+        {
+          "id": "switch_kungfu",
+          "label": "转修新内功（随机换装门派主修内功，窥真+12）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "equipRandomMainKungFu": true,
+            "insightDelta": 12,
+            "resultText": "你按他所授法门运转周天，真气骤然暴涨，指尖却隐约发青。"
+          }
+        },
+        {
+          "id": "sub_kungfu",
+          "label": "偷记半篇做辅修（填补辅修槽，失去8血，窥真+6）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "equipRandomSubKungFu": true,
+            "hpDelta": -8,
+            "insightDelta": 6,
+            "resultText": "强行兼修半篇心法震伤经脉，但也勉强多了一道辅修底子。"
+          }
+        },
+        {
+          "id": "refuse_keep_own",
+          "label": "老子吐纳挺顺气，少来这套（当前主修突破进度+50%，窥真-5）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "addBreakthroughProgressPercent": 50,
+            "insightDelta": -5,
+            "resultText": "你懒得理他胡扯，自己深吸一口山风，反倒悟透了几分运功关窍。"
+          }
+        }
+      ]
+    },
+    {
+      "id": "enc_05_ghost_pawnshop",
+      "act": 1,
+      "title": "鬼市黑心典当行",
+      "normalText": "巷尾挂着白灯笼的当铺掌柜只露出一双戴黑手套的手：“欠条可当不了饭吃，拿点值钱玩意换神兵？”",
+      "corruptedText": "柜台底下堆满了几十副眼熟的草鞋与扁担——那是前几批失踪匠人当掉的遗物，手套缝里正渗出细碎黑虫。",
+      "options": [
+        {
+          "id": "pawn_trade",
+          "label": "以旧换新（银两+40，获1张随机稀有牌）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "silverDelta": 40,
+            "grantRandomRareCardArchetype": "ANY",
+            "resultText": "你拿包袱里零碎杂物换了 40 两碎银和一卷沾灰的招式图谱。"
+          }
+        },
+        {
+          "id": "blood_pawn",
+          "label": "以血典当（最大生命-6，获2张随机稀有牌，窥真+8）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "maxHpDelta": -6,
+            "grantRandomRareCardArchetype": "ANY",
+            "grantSecondRandomRareCard": true,
+            "insightDelta": 8,
+            "resultText": "割破指尖按在黑契上，掌柜递出两卷寒气森森的稀有武学。"
+          }
+        },
+        {
+          "id": "audit_pawnshop",
+          "label": "拍出欠条硬查底账（需窥真≥60或市井牌：银两+90，窥真-3）",
+          "condition": "HAS_COMMONER_OR_INSIGHT_60",
+          "outcome": {
+            "silverDelta": 90,
+            "insightDelta": -3,
+            "resultText": "你一巴掌拍出工钱欠条逼掌柜吐出匠人私物，白拿 90 两银子扬长而去！"
+          }
+        }
+      ]
+    },
+    {
+      "id": "enc_06_wall_iou",
+      "act": 1,
+      "title": "道观墙缝里的“旧欠条”",
+      "normalText": "你靠着砖墙喘气，却从砖缝里抠出一张被雨水泡烂的欠条——上面的字迹、缺角的毛笔印、甚至连“三两四钱”的零头都和你怀里那张一模一样，落款日期却是去年的今天。",
+      "corruptedText": "砖缝深处卡着一只早已风干的断手，断手虎口处的老茧位置，和你握柴刀磨出来的老茧分毫不差。",
+      "options": [
+        {
+          "id": "compare_iou",
+          "label": "收好旧欠条反复比对（感悟+15，账本破定力强化，窥真+10）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "combatInsightDelta": 15,
+            "insightDelta": 10,
+            "addStoryFlag": "LEDGER_EXTRA_POSTURE_BREAK",
+            "resultText": "你把两张一模一样的欠条叠在一起，冷汗浸透后背，却也隐约看穿了账本的因果力量。"
+          }
+        },
+        {
+          "id": "burn_iou",
+          "label": "撕碎扔进火盆（删除1张基础牌，窥真-8）",
+          "condition": "ALWAYS",
+          "outcome": {
+            "removeBasicCard": true,
+            "insightDelta": -8,
+            "resultText": "“晦气玩意！”你一把扯碎扔进炭盆，心神顿时清明了不少。"
+          }
+        }
+      ]
+    }
+  ]
+}

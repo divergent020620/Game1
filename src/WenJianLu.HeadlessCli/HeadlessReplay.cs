@@ -1,7 +1,10 @@
 using WenJianLu.Core.Data;
 using WenJianLu.Core.Deck;
+using WenJianLu.Core.Encounters;
 using WenJianLu.Core.Engine;
 using WenJianLu.Core.Events;
+using WenJianLu.Core.Map;
+using WenJianLu.Core.Run;
 using WenJianLu.Core.Simulation;
 
 namespace WenJianLu.HeadlessCli;
@@ -22,8 +25,95 @@ internal static class HeadlessReplay
         {
             CliScenario.Sprint2 => RunSprint2(options, dataDirectory),
             CliScenario.Sprint3Bot => RunSprint3Bot(options, dataDirectory),
+            CliScenario.Sprint4Run => RunSprint4Run(options, dataDirectory),
             _ => RunSprint1(options, dataDirectory),
         };
+
+    private static int RunSprint4Run(CliOptions options, string dataDirectory)
+    {
+        var sprint2 = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Sprint2CardsFileName));
+        var qc = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.QingChengCardsFileName));
+        var sj = JsonDataLoader.LoadCardsFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.CommonerCardsFileName));
+        var merged = JsonDataLoader.MergeCardCatalogs(sprint2, qc, sj);
+        var enemies = JsonDataLoader.LoadEnemiesFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Act1EnemiesFileName));
+        var kungFus = KungFuDataLoader.LoadFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.KungFuFileName));
+        var encounters = EncounterDataLoader.LoadFromFile(Path.Combine(dataDirectory, DataDirectoryLocator.Act1EncountersFileName));
+
+        Console.WriteLine($"[Config] scenario=sprint4-run seed={options.Seed} archetype={options.Archetype} dataDir={dataDirectory}");
+        var controller = new RunController(merged, qc, sj, enemies, kungFus, encounters);
+        controller.StartNewRun(options.Seed, options.Archetype);
+
+        var map = controller.State.Map;
+        Console.WriteLine($"[Map] Act={map.Act} Rows={map.RowCount} Nodes={map.Nodes.Count} Boss={map.BossId} MapHash={map.ComputeMapHash()[..16]}");
+
+        int guard = 0;
+        while (controller.State.Phase is not (RunPhase.Victory or RunPhase.Defeat) && guard++ < 64)
+        {
+            switch (controller.State.Phase)
+            {
+                case RunPhase.MapNavigation:
+                    var selectable = controller.GetSelectableNodeIds();
+                    if (selectable.Count == 0) break;
+                    // Prefer LAOWANG_HAMMER node if immediately selectable, else first node.
+                    string pick = selectable.FirstOrDefault(id => map.GetNode(id).SpecialTag == InkScrollMapGenerator.LaoWangHammerTag)
+                        ?? selectable[0];
+                    var node = map.GetNode(pick);
+                    Console.WriteLine($"  [Move] {node.NodeId} row={node.Row} type={node.NodeType} title='{ActMap.GetNodeDisplayTitle(node, controller.State.Insight)}'");
+                    controller.SelectMapNode(pick);
+                    break;
+
+                case RunPhase.InCombat:
+                    var outcome = controller.RunAutomatedBotCombat();
+                    Console.WriteLine($"    [Combat] outcome={outcome} HP={controller.State.CurrentHp}/{controller.State.MaxHp} Insight={controller.State.Insight}");
+                    break;
+
+                case RunPhase.CombatReward:
+                    if (controller.State.PendingRewardCards.Count > 0)
+                    {
+                        var reward = controller.State.PendingRewardCards[0];
+                        Console.WriteLine($"    [Reward] picked '{reward.NormalState.Name}' ({reward.Id}) Silver={controller.State.Silver}");
+                        controller.ChooseCardReward(0);
+                    }
+                    else
+                    {
+                        controller.SkipCardReward();
+                    }
+                    break;
+
+                case RunPhase.InEncounter:
+                    var enc = controller.State.ActiveEncounter!;
+                    var opt = enc.Options.First(o => EncounterResolver.IsOptionUnlocked(o, controller.State));
+                    var res = controller.ResolveEncounterOption(opt.Id);
+                    Console.WriteLine($"    [Encounter] {enc.Title} -> {opt.Id}: {res.ResultText}");
+                    break;
+
+                case RunPhase.InInn:
+                    int healed = controller.InnRest();
+                    Console.WriteLine($"    [Inn] Rest healed={healed} HP={controller.State.CurrentHp}/{controller.State.MaxHp}");
+                    controller.LeaveInn();
+                    break;
+
+                case RunPhase.InMarket:
+                    if (controller.State.MarketCards.Count > 0 && controller.State.Silver >= controller.State.MarketCardPrice)
+                    {
+                        var bought = controller.State.MarketCards[0];
+                        controller.BuyMarketCard(0);
+                        Console.WriteLine($"    [Market] bought '{bought.NormalState.Name}' Silver={controller.State.Silver}");
+                    }
+                    controller.LeaveMarket();
+                    break;
+            }
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("=== Sprint 4 Run Summary ===");
+        Console.WriteLine($"Outcome: {controller.State.Phase}");
+        Console.WriteLine($"VisitedNodes: {controller.State.VisitedNodeIds.Count}");
+        Console.WriteLine($"HP: {controller.State.CurrentHp}/{controller.State.MaxHp} | Silver: {controller.State.Silver} | Insight: {controller.State.Insight} | Deck: {controller.State.Deck.Count}");
+        Console.WriteLine($"StoryFlags: [{string.Join(", ", controller.State.StoryFlags.OrderBy(x => x, StringComparer.Ordinal))}]");
+        Console.WriteLine($"RunHash: {controller.ComputeRunHash()}");
+        return controller.State.Phase is RunPhase.Victory or RunPhase.Defeat ? 0 : 1;
+    }
 
     private static int RunSprint3Bot(CliOptions options, string dataDirectory)
     {

@@ -61,7 +61,7 @@ public sealed class CombatEngine
         int initialInsight = 0, int insightThreshold = 60,
         CardCatalog? cardCatalog = null, EnemyCatalog? enemyCatalog = null,
         KungFuManager? kungFuManager = null, UltimateSlotModule? ultimateSlot = null,
-        bool isEliteOrBossEncounter = true)
+        bool isEliteOrBossEncounter = true, int? initialHp = null)
     {
         if (_commandActive) return Reject("A combat command is already resolving.");
         if (_state?.Outcome == CombatOutcome.Ongoing) return Reject("Combat is already running.");
@@ -117,10 +117,11 @@ public sealed class CombatEngine
                 while (!ids.Add(id)) id = $"{definition.Id}#{++suffix}";
                 return new EnemyState(id, definition);
             }).ToArray();
+            int startingHp = initialHp.HasValue ? Math.Clamp(initialHp.Value, 1, effectiveMaxHp) : effectiveMaxHp;
             var player = new PlayerState
             {
                 MaxHp = effectiveMaxHp,
-                Hp = effectiveMaxHp,
+                Hp = startingHp,
                 BaseQiPerTurn = baseQiPerTurn,
                 CardsPerTurn = cardsPerTurn,
                 Insight = _insight.CurrentInsight,
@@ -169,7 +170,7 @@ public sealed class CombatEngine
 
         // Lock the effective face once before any state mutation (dual-state snapshot contract).
         var effectiveState = _insight.GetEffectiveCardState(card.Definition);
-        int effectiveCost = ComputeEffectiveCardCost(card.Definition, effectiveState.Cost, out bool discountApplies);
+        int effectiveCost = ComputeEffectiveCardCost(card.Definition, card.TurnCostOverride ?? effectiveState.Cost, out bool discountApplies);
         if (State.Player.CurrentQi < effectiveCost) return Reject("Insufficient qi.");
         var targetError = ValidateEffectTargets(effectiveState.Effects, targetEnemyIndex);
         if (targetError is not null) return Reject(targetError);
@@ -339,6 +340,9 @@ public sealed class CombatEngine
                 });
             }
 
+            // Sprint 4: Boss & Act 1 enemy Wage Ledger counter hooks (e.g., QingFeng -4 posture & suspend 平账)
+            ExecuteInline(() => _context!.ExecuteLedgerAuditBossHooks());
+
             ResolveActions();
         });
     }
@@ -368,7 +372,7 @@ public sealed class CombatEngine
         _ = State; // Combat must have started.
         var definition = card.Definition;
         var effective = _insight.GetEffectiveCardState(definition);
-        int effectiveCost = ComputeEffectiveCardCost(definition, effective.Cost, out _);
+        int effectiveCost = ComputeEffectiveCardCost(definition, card.TurnCostOverride ?? effective.Cost, out _);
         var comboRole = ComboTracker.ParseComboRole(definition.ComboRole);
         var stage = _combo.Stage;
         bool highlightOpener = comboRole == ComboRole.Opener && (stage == ComboStage.Idle || stage == ComboStage.Finished);
@@ -614,6 +618,28 @@ public sealed class CombatEngine
             p.CommonOrCommonerCardsPlayedThisTurn++;
         }
 
+        // Sprint 4: Act 1 enemy card-play reactive passives
+        if (_combo.CardsPlayedThisTurn >= 5)
+        {
+            foreach (var enemy in State.Enemies)
+            {
+                if (enemy.Hp > 0 && enemy.Definition.SpecialPassiveId == BossAiController.PassiveDisciplineElder)
+                {
+                    enemy.Strength += 2;
+                    Emit(new StatusAppliedEvent(NextSeq(), State.TurnNumber, enemy.EnemyId, "STRENGTH", 2, enemy.Strength));
+                }
+            }
+        }
+        if (_insight.IsCorruptedTier && string.Equals(card.Rarity, "BASIC", StringComparison.OrdinalIgnoreCase))
+        {
+            if (State.Enemies.Any(e => e.Hp > 0 && e.Definition.SpecialPassiveId == BossAiController.PassiveGatekeeper))
+            {
+                _actions.EnqueueTail(new QueuedAction(
+                    new EffectAction(new CardEffectDefinition("INJECT_CARD", "SELF", 0, 0, cardId: WhisperCardId, zone: "DISCARD_PILE", count: 1), PlayerId),
+                    1, "PASSIVE_GATEKEEPER"));
+            }
+        }
+
         // KungFu hooks on card play
         if (_kungFu is not null)
         {
@@ -771,6 +797,7 @@ public sealed class CombatEngine
         State.Player.ImmuneAllDamageThisTurn = false;
         State.Player.ImmunePollutionThisTurn = false;
         State.Player.NegatePollutionThisTurn = false;
+        State.Player.ImmuneCostFreezeThisTurn = false;
         State.Player.NoBlockThisTurn = State.Player.NoBlockNextTurn;
         State.Player.NoBlockNextTurn = false;
         State.Player.WhisperPlayableCost0ThisTurn = false;
@@ -780,6 +807,10 @@ public sealed class CombatEngine
         State.Player.NextCardCostFilterTag = null;
         if (State.Player.WeakTurns > 0) State.Player.WeakTurns--;
         if (State.Player.VulnerableTurns > 0) State.Player.VulnerableTurns--;
+
+        foreach (var c in State.Deck.DrawPile) c.TurnCostOverride = null;
+        foreach (var c in State.Deck.Hand) c.TurnCostOverride = null;
+        foreach (var c in State.Deck.DiscardPile) c.TurnCostOverride = null;
 
         if (State.TurnNumber > 1)
         {
@@ -795,8 +826,11 @@ public sealed class CombatEngine
         }
         _context!.CurrentComboContext = null;
         Emit(new TurnStartedEvent(NextSeq(), State.TurnNumber, CombatSide.Player, State.Player.CurrentQi));
-        State.Deck.Draw(State.Player.CardsPerTurn, _rng!.DeckRng, Emit, NextSeq, State.TurnNumber);
+        int drawCount = Math.Max(0, State.Player.CardsPerTurn + State.Player.NextTurnDrawDelta);
+        State.Player.NextTurnDrawDelta = 0;
+        State.Deck.Draw(drawCount, _rng!.DeckRng, Emit, NextSeq, State.TurnNumber);
         ApplyTurnStartKungFuAndPowers(isFirstTurn: State.TurnNumber == 1);
+        BossAiController.ApplyTurnStartAuras(State, _insight, _rng!, Emit, NextSeq);
         ResolveActions();
     }
 
@@ -830,10 +864,32 @@ public sealed class CombatEngine
         // 1) Enemy deaths feed grudge; player death or all enemies dead ends combat and drops the rest of the queue.
         foreach (var enemy in State.Enemies)
         {
-            if (enemy.Hp > 0 || enemy.DeathRecorded) continue;
+            if (enemy.Hp > 0)
+            {
+                // Sprint 4: Check Boss phase HP threshold (never interrupts player's turn; arms PendingPhaseShift).
+                BossAiController.CheckPhaseThreshold(enemy);
+                continue;
+            }
+            if (enemy.DeathRecorded) continue;
             enemy.DeathRecorded = true;
-            int applied = _ledger.AddGrudge(1);
+            int grudgeGain = 1;
+            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveWoodenPuppet && _insight.IsCorruptedTier)
+            {
+                grudgeGain += 2;
+            }
+            int applied = _ledger.AddGrudge(grudgeGain);
             Emit(new LedgerGrudgeChangedEvent(NextSeq(), State.TurnNumber, applied, _ledger.Grudge, _ledger.MaxGrudge, "EnemyKilled"));
+
+            // Sprint 4: Corrupted Scribe Cyst bursts 2 Whispers on non-Finisher death.
+            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveScribeCyst && _insight.IsCorruptedTier)
+            {
+                bool killedByFinisher = _context?.ActiveSourceCard is { ComboRole: var role }
+                    && string.Equals(role, "FINISHER", StringComparison.OrdinalIgnoreCase);
+                if (!killedByFinisher)
+                {
+                    ExecuteInline(() => _context!.InjectCard(WhisperCardId, "DISCARD_PILE", 2));
+                }
+            }
         }
         CheckOutcome();
         if (State.Outcome != CombatOutcome.Ongoing) return;
@@ -932,6 +988,8 @@ public sealed class CombatEngine
         foreach (var enemy in State.Enemies)
         {
             enemy.HadAttackActionThisTurn = false;
+            enemy.TempThorns = 0;
+            enemy.ImmuneComboBonusThisTurn = false;
             if (enemy.Hp > 0) enemy.Block = 0;
         }
         ResolveActions();
@@ -948,10 +1006,44 @@ public sealed class CombatEngine
                 continue;
             }
 
+            // Sprint 4: Pending Boss phase transition triggers at start of Boss's turn (never mid-player-turn).
+            if (enemy.PendingPhaseShift)
+            {
+                var (transitioned, newPhaseId, transitionIntent) = BossAiController.ConsumePendingPhaseTransition(enemy, _insight);
+                if (transitioned)
+                {
+                    Emit(new BossPhaseTransitionEvent(NextSeq(), State.TurnNumber, enemy.EnemyId, newPhaseId, transitionIntent?.Name ?? newPhaseId));
+                    if (transitionIntent is not null)
+                    {
+                        if (transitionIntent.Block > 0)
+                        {
+                            _actions.EnqueueTail(new QueuedAction(new EnemyBlockAction(enemy.EnemyId, transitionIntent.Block), 0, enemy.EnemyId));
+                            ResolveActions();
+                        }
+                        if (!string.IsNullOrWhiteSpace(transitionIntent.InjectCardId) && transitionIntent.InjectCount > 0)
+                        {
+                            ExecuteInline(() => _context!.InjectCard(transitionIntent.InjectCardId!, transitionIntent.InjectZone, transitionIntent.InjectCount));
+                        }
+                        ExecuteInline(() => _context!.ExecuteEnemyUtilityIntent(enemy.EnemyId, transitionIntent));
+                        ResolveActions();
+                    }
+
+                    if (State.Outcome != CombatOutcome.Ongoing || enemy.Hp <= 0) continue;
+                    var phaseLoops = BossAiController.GetCurrentLoopActions(enemy);
+                    enemy.IntentLoopIndex = 0;
+                    enemy.CurrentIntent = _insight.GetEffectiveEnemyIntent(phaseLoops[0]);
+                    DeclareIntent(enemy);
+                    ResolveActions();
+                    continue;
+                }
+            }
+
             var intent = enemy.CurrentIntent;
             int hits = Math.Max(1, intent.Hits);
             bool hitActionNeeded = intent.Damage > 0
                 || intent.InternalInjury > 0
+                || intent.PlayerWeakTurns > 0
+                || intent.PlayerInsightDelta != 0
                 || (!string.IsNullOrWhiteSpace(intent.InjectCardId) && intent.InjectCount > 0);
             if (hitActionNeeded)
             {
@@ -977,12 +1069,15 @@ public sealed class CombatEngine
             if (State.Outcome != CombatOutcome.Ongoing) return;
             if (enemy.Hp <= 0) continue;
 
+            ExecuteInline(() => _context!.ExecuteEnemyUtilityIntent(enemy.EnemyId, intent));
+            ResolveActions();
+            if (State.Outcome != CombatOutcome.Ongoing || enemy.Hp <= 0) continue;
+
             AdvanceIntent(enemy);
             ResolveActions();
         }
 
-        // Sprint 3: Enemy turn-end 「拖欠加息」 (+2 Debt when a living enemy with Debt > 0 did not attack this turn)
-        // plus 《算盘心法》 strong interest (+2/+1 when enemy still has Block).
+        // Sprint 3 & 4: Enemy turn-end 「拖欠加息」 + 《算盘心法》 strong interest + Act 1 enemy end-turn passives
         if (State.Outcome == CombatOutcome.Ongoing)
         {
             ExecuteInline(() =>
@@ -997,6 +1092,15 @@ public sealed class CombatEngine
                     if (enemy.Block > 0 && _context!.HasActiveKungFuNormal("kf_suanpan"))
                     {
                         _context.ApplyDebt(enemy.EnemyId, _context.GetKungFuScaledValue("kf_suanpan", 2), "KungFuSuanpanInterest");
+                    }
+                    if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveDisciplineElder
+                        && _insight.IsCorruptedTier
+                        && !enemy.IsStunned
+                        && enemy.Posture < enemy.MaxPosture)
+                    {
+                        int before = enemy.Posture;
+                        enemy.Posture = Math.Min(enemy.MaxPosture, enemy.Posture + 2);
+                        Emit(new PostureChangedEvent(NextSeq(), State.TurnNumber, enemy.EnemyId, enemy.Posture - before, enemy.Posture, enemy.MaxPosture));
                     }
                     enemy.AttackDownThisTurn = 0;
                     if (enemy.WeakTurns > 0) enemy.WeakTurns--;
@@ -1015,7 +1119,8 @@ public sealed class CombatEngine
 
     private void AdvanceIntent(EnemyState enemy)
     {
-        int count = enemy.Definition.LoopActions.Count;
+        var loops = BossAiController.GetCurrentLoopActions(enemy);
+        int count = loops.Count;
         if (count == 0) return;
         if (!enemy.IntentLocked)
         {
@@ -1025,7 +1130,7 @@ public sealed class CombatEngine
         {
             enemy.IntentLocked = false;
         }
-        enemy.CurrentIntent = _insight.GetEffectiveEnemyIntent(enemy.Definition.LoopActions[enemy.IntentLoopIndex]);
+        enemy.CurrentIntent = _insight.GetEffectiveEnemyIntent(loops[enemy.IntentLoopIndex]);
         DeclareIntent(enemy);
     }
 
@@ -1046,7 +1151,8 @@ public sealed class CombatEngine
         enemy.MaxPosture = maxPosture;
         enemy.Posture = maxPosture;
         enemy.IntentLoopIndex = 0;
-        enemy.CurrentIntent = _insight.GetEffectiveEnemyIntent(enemy.Definition.LoopActions[0]);
+        var loops = BossAiController.GetCurrentLoopActions(enemy);
+        enemy.CurrentIntent = _insight.GetEffectiveEnemyIntent(loops[0]);
         enemy.IsStunned = false;
         enemy.VulnerableTurns = 0;
     }
@@ -1058,8 +1164,9 @@ public sealed class CombatEngine
         int newMaxPosture = Math.Max(1, _insight.GetEffectiveEnemyMaxPosture(enemy.Definition));
         enemy.MaxPosture = newMaxPosture;
         if (enemy.Posture > newMaxPosture) enemy.Posture = newMaxPosture;
-        if (enemy.IsStunned || enemy.Definition.LoopActions.Count == 0) return;
-        var effectiveIntent = _insight.GetEffectiveEnemyIntent(enemy.Definition.LoopActions[enemy.IntentLoopIndex]);
+        var loops = BossAiController.GetCurrentLoopActions(enemy);
+        if (enemy.IsStunned || loops.Count == 0) return;
+        var effectiveIntent = _insight.GetEffectiveEnemyIntent(loops[enemy.IntentLoopIndex % loops.Count]);
         bool changed = !ReferenceEquals(enemy.CurrentIntent, effectiveIntent);
         enemy.CurrentIntent = effectiveIntent;
         if (changed) DeclareIntent(enemy);
