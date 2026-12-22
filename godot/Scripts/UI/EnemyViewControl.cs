@@ -162,18 +162,19 @@ public partial class EnemyViewControl : PanelContainer
         _intentLabel!.Text = isStunned ? "✦ 门户大开 · 眩晕" : intentText;
         _intentLabel.AddThemeColorOverride("font_color", isStunned ? GreyboxThemeFactory.GoldFlameAccent : (isAttackIntent ? new Color("ffcf7a") : new Color("9debe0")));
 
-        // Center Transparent Cutout Portrait with Dual-State Shader
+        // Center Transparent Cutout Portrait with 5-Stage Progressive Dual-State Shader
         if (_portraitRect is not null)
         {
             _portraitRect.Texture = ArtAssetRegistry.GetEnemyTexture(enemyDefinitionId, enemyRole);
-            float mut = isCorruptedTier ? Mathf.Max(0.72f, mutationAmount) : mutationAmount * 0.4f;
+            Texture2D? eldTex = ArtAssetRegistry.GetEnemyEldritchTexture(enemyDefinitionId, enemyRole);
+            float mut = Mathf.Clamp(mutationAmount, 0f, 1f);
             if (_portraitRect.Material is null)
             {
-                _portraitRect.Material = ArtAssetRegistry.CreateDualStateMaterial(mut, purifyMode: false);
+                _portraitRect.Material = ArtAssetRegistry.CreateDualStateMaterial(mut, purifyMode: false, eldritchTex: eldTex);
             }
             else
             {
-                ArtAssetRegistry.UpdateDualStateMaterial(_portraitRect.Material, mut, purifyMode: false);
+                ArtAssetRegistry.UpdateDualStateMaterial(_portraitRect.Material, mut, purifyMode: false, eldritchTex: eldTex);
             }
         }
 

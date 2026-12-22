@@ -75,7 +75,7 @@ public partial class PlayerStageControl : PanelContainer
     public void Bind(CombatSnapshot snap)
     {
         EnsureStructure();
-        float mutation = Mathf.Clamp(snap.Player.Insight / (float)Mathf.Max(1, snap.Player.InsightThreshold), 0f, 1f);
+        float mutation = Mathf.Clamp(snap.Player.Insight / 100f, 0f, 1f);
 
         AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateTransparentStyle());
 

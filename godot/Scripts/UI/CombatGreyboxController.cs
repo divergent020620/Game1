@@ -17,6 +17,7 @@ public partial class CombatGreyboxController : Control
 {
     private CombatEventBridge? _bridge;
     private TextureRect? _stageBackground;
+    private ColorRect? _cosmicVeilOverlay;
     private Control? _rootBackdrop;
     private PanelContainer? _topBarPanel;
     private PlayerStageControl? _playerStage;
@@ -466,18 +467,29 @@ public partial class CombatGreyboxController : Control
 
     private void BuildUiHierarchy()
     {
-        // Full-bleed Wuxia mountain gate ink-wash background with Dual-State Shader
+        // Full-bleed Wuxia mountain gate ink-wash background with 5-Stage Dual-State + Eldritch Peel Shader
         _stageBackground = new TextureRect
         {
             Name = "StageBackground",
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
             Texture = ArtAssetRegistry.GetBackgroundTexture("bg_act1_qingcheng_gate"),
-            Material = ArtAssetRegistry.CreateDualStateMaterial(0f, false),
+            Material = ArtAssetRegistry.CreateDualStateMaterial(0f, false, ArtAssetRegistry.GetBackgroundEldritchTexture("bg_act1_qingcheng_gate")),
             MouseFilter = MouseFilterEnum.Ignore
         };
         _stageBackground.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_stageBackground);
+
+        // Full-screen 5-stage cosmic atmosphere & ink-mist veil (behind HUD/cards so cards stay 100% crisp)
+        _cosmicVeilOverlay = new ColorRect
+        {
+            Name = "CosmicVeilOverlay",
+            Color = Colors.White,
+            Material = ArtAssetRegistry.CreateCosmicVeilMaterial(0f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _cosmicVeilOverlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_cosmicVeilOverlay);
 
         // Borderless smooth dark-ink bottom gradient vignette so hand cards & Qi orb sit naturally over the battlefield
         var grad = new Gradient();
@@ -844,9 +856,14 @@ public partial class CombatGreyboxController : Control
             _selectedEnemyIndex = firstAlive >= 0 ? firstAlive : 0;
         }
 
-        // Theme flip & Dual-State Background Shader (borderless top strip + borderless hand tray)
-        float mutationRatio = Mathf.Clamp(snap.Player.Insight / (float)Mathf.Max(1, snap.Player.InsightThreshold), 0f, 1f);
-        ArtAssetRegistry.UpdateDualStateMaterial(_stageBackground?.Material, corrupted ? Mathf.Max(0.8f, mutationRatio) : mutationRatio * 0.35f, false);
+        // 5-Stage Progressive Insight Ratio (0.00-0.19 L1 -> 0.20-0.39 L2 -> 0.40-0.59 L3 -> 0.60-0.79 L4 -> 0.80-1.00 L5)
+        float mutationRatio = Mathf.Clamp(snap.Player.Insight / 100f, 0f, 1f);
+        ArtAssetRegistry.UpdateDualStateMaterial(
+            _stageBackground?.Material,
+            mutationRatio,
+            false,
+            ArtAssetRegistry.GetBackgroundEldritchTexture("bg_act1_qingcheng_gate"));
+        ArtAssetRegistry.UpdateCosmicVeilMaterial(_cosmicVeilOverlay?.Material, mutationRatio);
         _topBarPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateHudBarStyle(corrupted, slimOverlay: _isEmbeddedRunMode));
         _logPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreatePanelStyle(corrupted));
         _handPanel!.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateTransparentStyle());
@@ -862,10 +879,28 @@ public partial class CombatGreyboxController : Control
             : (snap.Outcome == CombatOutcome.Victory ? "战斗胜利" : "战斗落败");
         _turnLabel.AddThemeColorOverride("font_color", primary);
 
-        _insightLabel!.Text = $"窥真 {snap.Player.Insight}/{snap.Player.InsightThreshold}";
-        _insightLabel.AddThemeColorOverride("font_color", corrupted ? GreyboxThemeFactory.CrimsonFlameAccent : primary);
-        _insightBar!.MaxValue = Math.Max(snap.Player.InsightThreshold, 100);
+        string insightStageName = snap.Player.Insight switch
+        {
+            >= 80 => "不可名状",
+            >= 60 => "窥真剥皮",
+            >= 40 => "妄念渗骨",
+            >= 20 => "墨影生疑",
+            _ => "凡尘画皮"
+        };
+        Color insightColor = snap.Player.Insight switch
+        {
+            >= 80 => new Color("f0b44c"),
+            >= 60 => GreyboxThemeFactory.CrimsonFlameAccent,
+            >= 40 => new Color("b07cd8"),
+            >= 20 => new Color("5bb8b0"),
+            _ => primary
+        };
+        _insightLabel!.Text = $"窥真 {snap.Player.Insight}/100 · {insightStageName}";
+        _insightLabel.AddThemeColorOverride("font_color", insightColor);
+        _insightBar!.MaxValue = 100;
         _insightBar.Value = snap.Player.Insight;
+        _insightBar.AddThemeStyleboxOverride("background", GreyboxThemeFactory.CreateProgressBarTrackStyle());
+        _insightBar.AddThemeStyleboxOverride("fill", GreyboxThemeFactory.CreateProgressBarFillStyle(insightColor));
 
         string comboText = snap.Combo.Stage switch
         {
@@ -1531,6 +1566,30 @@ public partial class CombatGreyboxController : Control
         CommandResult res = _bridge.EndPlayerTurn();
         RefreshView();
         if (res.Accepted) SpawnEventPopups(res.Events);
+    }
+
+    public void PreviewInsightTierForShowcase(int insight)
+    {
+        if (_bridge is null) return;
+        var (baseCards, act1Enemies) = _bridge.LoadSprint2Catalogs();
+        string enemiesJson = Godot.FileAccess.GetFileAsString("res://Data/enemies_act1.json");
+        EnemyCatalog fullAct1 = JsonDataLoader.LoadEnemiesFromJson(enemiesJson);
+        EnemyDefinition swordBoy = fullAct1.EnemiesById["enemy_01_sword_boy"];
+        EnemyDefinition sweeper = fullAct1.EnemiesById["enemy_03_sweeper"];
+        var deck = baseCards.StarterDeckCardIds.Select(id => baseCards.CardsById[id]).ToList();
+        _bridge.StartCombat(
+            seed: 202602,
+            starterDeck: deck,
+            enemies: new[] { swordBoy, sweeper },
+            playerMaxHp: 60,
+            baseQiPerTurn: 3,
+            cardsPerTurn: 5,
+            initialInsight: insight,
+            insightThreshold: 60,
+            cardCatalog: baseCards,
+            enemyCatalog: fullAct1);
+        _selectedEnemyIndex = 0;
+        RefreshView();
     }
 
     private void OnResetNormalPressed()

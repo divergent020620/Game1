@@ -11,25 +11,24 @@ public static class ArtAssetRegistry
 {
     private const string ArtRoot = "res://Assets/Art/";
     private const string DualStateShaderPath = "res://Shaders/dual_state_ink_mutation.gdshader";
+    private const string CosmicVeilShaderPath = "res://Shaders/cosmic_veil_post.gdshader";
 
     private static readonly Dictionary<string, Texture2D?> TextureCache = new(StringComparer.Ordinal);
     private static Shader? _dualStateShader;
+    private static Shader? _cosmicVeilShader;
 
     public static Texture2D? GetBackgroundTexture(string backgroundKey)
         => LoadByStem($"Backgrounds/{backgroundKey}");
+
+    public static Texture2D? GetBackgroundEldritchTexture(string backgroundKey)
+        => LoadByStem($"Backgrounds/{backgroundKey}_eldritch");
 
     public static Texture2D? GetHeroTexture()
         => LoadByStem("Characters/hero_wuxia_wanderer");
 
     public static Texture2D? GetEnemyTexture(string enemyId, string role = "NORMAL")
     {
-        // Strip runtime suffix like #2 and normalize Sprint 2 demo IDs to Act 1 portraits
-        string cleanId = enemyId.Split('#')[0];
-        if (cleanId == "enemy_qc_wooden_puppet" || cleanId == "dummy_qingcheng_puppet")
-            cleanId = "enemy_04_wooden_puppet";
-        else if (cleanId == "enemy_qc_sword_boy")
-            cleanId = "enemy_01_sword_boy";
-
+        string cleanId = NormalizeEnemyId(enemyId);
         Texture2D? exact = LoadByStem($"Enemies/{cleanId}");
         if (exact is not null) return exact;
 
@@ -39,6 +38,22 @@ public static class ArtAssetRegistry
             "ELITE" => LoadByStem("Enemies/enemy_06_discipline_elder"),
             _ => LoadByStem("Enemies/enemy_01_sword_boy"),
         };
+    }
+
+    public static Texture2D? GetEnemyEldritchTexture(string enemyId, string role = "NORMAL")
+    {
+        string cleanId = NormalizeEnemyId(enemyId);
+        return LoadByStem($"Enemies/{cleanId}_eldritch");
+    }
+
+    private static string NormalizeEnemyId(string enemyId)
+    {
+        string cleanId = enemyId.Split('#')[0];
+        if (cleanId == "enemy_qc_wooden_puppet" || cleanId == "dummy_qingcheng_puppet")
+            return "enemy_04_wooden_puppet";
+        if (cleanId == "enemy_qc_sword_boy")
+            return "enemy_01_sword_boy";
+        return cleanId;
     }
 
     public static Texture2D? GetCardTexture(
@@ -64,7 +79,7 @@ public static class ArtAssetRegistry
         return LoadByStem(isCommoner ? "Cards/card_attack_commoner" : "Cards/card_attack_sword");
     }
 
-    public static ShaderMaterial? CreateDualStateMaterial(float mutationAmount = 0f, bool purifyMode = false)
+    public static ShaderMaterial? CreateDualStateMaterial(float mutationAmount = 0f, bool purifyMode = false, Texture2D? eldritchTex = null)
     {
         if (_dualStateShader is null && ResourceLoader.Exists(DualStateShaderPath))
         {
@@ -74,17 +89,47 @@ public static class ArtAssetRegistry
         if (_dualStateShader is null) return null;
 
         var mat = new ShaderMaterial { Shader = _dualStateShader };
-        mat.SetShaderParameter("mutation_amount", Mathf.Clamp(mutationAmount, 0f, 1f));
-        mat.SetShaderParameter("purify_mode", purifyMode ? 1f : 0f);
+        UpdateDualStateMaterial(mat, mutationAmount, purifyMode, eldritchTex);
         return mat;
     }
 
-    public static void UpdateDualStateMaterial(Material? material, float mutationAmount, bool purifyMode = false)
+    public static void UpdateDualStateMaterial(Material? material, float mutationAmount, bool purifyMode = false, Texture2D? eldritchTex = null)
     {
         if (material is ShaderMaterial sm)
         {
             sm.SetShaderParameter("mutation_amount", Mathf.Clamp(mutationAmount, 0f, 1f));
             sm.SetShaderParameter("purify_mode", purifyMode ? 1f : 0f);
+            if (eldritchTex is not null)
+            {
+                sm.SetShaderParameter("eldritch_tex", eldritchTex);
+                sm.SetShaderParameter("has_eldritch_tex", 1f);
+            }
+            else
+            {
+                sm.SetShaderParameter("has_eldritch_tex", 0f);
+            }
+        }
+    }
+
+    public static ShaderMaterial? CreateCosmicVeilMaterial(float insightRatio = 0f)
+    {
+        if (_cosmicVeilShader is null && ResourceLoader.Exists(CosmicVeilShaderPath))
+        {
+            _cosmicVeilShader = GD.Load<Shader>(CosmicVeilShaderPath);
+        }
+
+        if (_cosmicVeilShader is null) return null;
+
+        var mat = new ShaderMaterial { Shader = _cosmicVeilShader };
+        mat.SetShaderParameter("insight_ratio", Mathf.Clamp(insightRatio, 0f, 1f));
+        return mat;
+    }
+
+    public static void UpdateCosmicVeilMaterial(Material? material, float insightRatio)
+    {
+        if (material is ShaderMaterial sm)
+        {
+            sm.SetShaderParameter("insight_ratio", Mathf.Clamp(insightRatio, 0f, 1f));
         }
     }
 

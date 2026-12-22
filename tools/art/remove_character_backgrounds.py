@@ -1,7 +1,8 @@
 """
 Batch AI background removal for WenJianLu character & enemy portraits using local BriaRMBG-1.4 on RTX 4090 CUDA.
 Outputs true transparent RGBA PNG cutouts tightly cropped to foreground alpha bounds,
-with floating corner stamps removed and right-facing enemies optionally flipped left toward the hero.
+with floating corner stamps removed, optional horizontal flip, and SHARED UNION BOUNDING BOX alignment
+when both <stem>.png and <stem>_eldritch.png exist (so Godot's 5-stage ink-erosion shader aligns pixel-for-pixel!).
 """
 import argparse
 import shutil
@@ -17,12 +18,6 @@ from PIL import Image
 RMBG_DIR = Path(r"C:\AI\ComfyUI\models\rmbg14")
 BACKUP_DIR = Path(r"C:\AI\ComfyUI\raw_backups")
 
-# Enemies whose generated portrait faces right and should be flipped to face left toward the hero
-FLIP_LEFT_STEMS = {
-    "enemy_01_sword_boy",
-    "enemy_02_gatekeeper",
-}
-
 
 def load_rmbg_model(device: torch.device):
     sys.path.insert(0, str(RMBG_DIR.parent))
@@ -37,13 +32,9 @@ def load_rmbg_model(device: torch.device):
 
 
 def keep_main_components(alpha: np.ndarray, threshold: int = 40, min_ratio: float = 0.025) -> np.ndarray:
-    """Drop tiny disconnected corner seal stamps while preserving hair/weapons/limbs."""
+    """Drop tiny disconnected corner seal stamps while preserving hair/weapons/limbs/tendrils."""
     h, w = alpha.shape
     mask = alpha >= threshold
-    visited = np.zeros((h, w), dtype=np.bool_)
-    components = []
-
-    # Downsample 2x for fast pure-Python BFS flood fill on 1024px portraits
     sh, sw = h // 2, w // 2
     smask = mask[::2, ::2]
     svis = np.zeros((sh, sw), dtype=np.bool_)
@@ -75,7 +66,6 @@ def keep_main_components(alpha: np.ndarray, threshold: int = 40, min_ratio: floa
     max_size = max(c[1] for c in comp_sizes)
     keep_ids = {c_id for c_id, sz in comp_sizes if sz >= max_size * min_ratio}
     keep_small = np.isin(labels, list(keep_ids))
-    # Upsample keep mask back to full resolution with slight dilation
     keep_img = Image.fromarray((keep_small.astype(np.uint8) * 255)).resize((w, h), Image.NEAREST)
     keep_full = np.array(keep_img) > 0
     cleaned = alpha.copy()
@@ -84,16 +74,8 @@ def keep_main_components(alpha: np.ndarray, threshold: int = 40, min_ratio: floa
 
 
 @torch.no_grad()
-def remove_bg_image(net, device: torch.device, src_path: Path, dst_path: Path, flip_h: bool = False) -> None:
-    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    backup_path = BACKUP_DIR / src_path.name
-    if not backup_path.exists():
-        shutil.copy2(src_path, backup_path)
-
-    img = Image.open(src_path).convert("RGB")
+def predict_alpha(net, device: torch.device, img: Image.Image) -> np.ndarray:
     orig_w, orig_h = img.size
-
-    # BriaRMBG expects 1024x1024 normalized [-0.5, 0.5]
     inp = img.resize((1024, 1024), Image.BILINEAR)
     arr = np.array(inp, dtype=np.float32) / 255.0
     tensor = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0).to(device)
@@ -106,40 +88,42 @@ def remove_bg_image(net, device: torch.device, src_path: Path, dst_path: Path, f
     mi = pred.min()
     pred = (pred - mi) / (ma - mi + 1e-6)
     alpha = (pred.squeeze().cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
-
-    # Clean faint paper haze while keeping soft anti-aliased edges
     alpha = np.where(alpha < 24, 0, np.where(alpha < 64, ((alpha - 24) * 255 // 40), alpha)).astype(np.uint8)
-    alpha = keep_main_components(alpha, threshold=40, min_ratio=0.025)
+    alpha = keep_main_components(alpha, threshold=40, min_ratio=0.020)
+    return alpha
 
-    rgba = np.dstack([np.array(img, dtype=np.uint8), alpha])
-    out = Image.fromarray(rgba, mode="RGBA")
 
-    # Tightly crop to foreground alpha bbox with modest padding
+def compute_bbox(alpha: np.ndarray, pad: int = 12) -> tuple[int, int, int, int]:
+    h, w = alpha.shape
     ys, xs = np.where(alpha > 20)
-    if len(xs) > 0 and len(ys) > 0:
-        pad = 12
-        x0 = max(0, int(xs.min()) - pad)
-        y0 = max(0, int(ys.min()) - pad)
-        x1 = min(orig_w, int(xs.max()) + pad)
-        y1 = min(orig_h, int(ys.max()) + pad)
-        out = out.crop((x0, y0, x1, y1))
+    if len(xs) == 0 or len(ys) == 0:
+        return (0, 0, w, h)
+    return (
+        max(0, int(xs.min()) - pad),
+        max(0, int(ys.min()) - pad),
+        min(w, int(xs.max()) + pad),
+        min(h, int(ys.max()) + pad),
+    )
 
+
+def save_cutout(img: Image.Image, alpha: np.ndarray, bbox: tuple[int, int, int, int], dst_path: Path, flip_h: bool) -> None:
+    rgba = np.dstack([np.array(img, dtype=np.uint8), alpha])
+    out = Image.fromarray(rgba, mode="RGBA").crop(bbox)
     if flip_h:
         out = out.transpose(Image.FLIP_LEFT_RIGHT)
-
     out.save(dst_path, format="PNG", optimize=True)
-    print(f"[Cutout] {src_path.name} -> {dst_path.name} ({out.size[0]}x{out.size[1]}, flip={flip_h})")
+    print(f"[Cutout] -> {dst_path.name} ({out.size[0]}x{out.size[1]}, flip={flip_h})")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--art-root", default="godot/Assets/Art")
-    parser.add_argument("--flip-extra", default="", help="Comma-separated extra stems to horizontally flip")
+    parser.add_argument("--only", default="", help="Comma-separated stems to process (empty = all)")
+    parser.add_argument("--flip", default="", help="Comma-separated stems to horizontally flip")
     args = parser.parse_args()
 
-    flip_set = set(FLIP_LEFT_STEMS)
-    if args.flip_extra:
-        flip_set.update(s.strip() for s in args.flip_extra.split(",") if s.strip())
+    only_set = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else set()
+    flip_set = {s.strip() for s in args.flip.split(",") if s.strip()} if args.flip else set()
 
     art_root = Path(args.art_root)
     targets = [
@@ -159,16 +143,38 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"[RMBG-1.4] Loading model on {device}...")
     net = load_rmbg_model(device)
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
     for folder, stem in targets:
+        if only_set and stem not in only_set:
+            continue
+
         base_dir = art_root / folder
         png_path = base_dir / f"{stem}.png"
         jpg_path = base_dir / f"{stem}.jpg"
+        eld_path = base_dir / f"{stem}_eldritch.png"
+
         src = png_path if png_path.exists() else (jpg_path if jpg_path.exists() else None)
         if src is None:
             print(f"[Skip] Missing {folder}/{stem}")
             continue
-        remove_bg_image(net, device, src, png_path, flip_h=(stem in flip_set))
+
+        img_norm = Image.open(src).convert("RGB")
+        alpha_norm = predict_alpha(net, device, img_norm)
+        flip_h = stem in flip_set
+
+        if eld_path.exists():
+            img_eld = Image.open(eld_path).convert("RGB")
+            if img_eld.size != img_norm.size:
+                img_eld = img_eld.resize(img_norm.size, Image.BICUBIC)
+            alpha_eld = predict_alpha(net, device, img_eld)
+            union_alpha = np.maximum(alpha_norm, alpha_eld)
+            shared_bbox = compute_bbox(union_alpha, pad=12)
+            save_cutout(img_norm, alpha_norm, shared_bbox, png_path, flip_h=flip_h)
+            save_cutout(img_eld, alpha_eld, shared_bbox, eld_path, flip_h=flip_h)
+        else:
+            bbox = compute_bbox(alpha_norm, pad=12)
+            save_cutout(img_norm, alpha_norm, bbox, png_path, flip_h=flip_h)
 
 
 if __name__ == "__main__":
