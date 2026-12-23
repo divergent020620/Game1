@@ -95,6 +95,8 @@ public sealed class RunStateSnapshot
     public string? ActiveEncounterId { get; set; }
     public string? LastEncounterResultText { get; set; }
     public bool IsAmbushCombat { get; set; }
+    public bool BorrowedToolsActive { get; set; }
+    public bool ForceOpeningGatekeeper { get; set; }
     public KungFuSlotDto? MainKungFu { get; set; }
     public KungFuSlotDto? SubKungFu { get; set; }
     public List<string> PermanentTraitIds { get; set; } = new();

@@ -76,6 +76,15 @@ public sealed class PlayerState
     internal int NextTurnStartSwordIntent { get; set; }
     internal bool PreventInsightReductionCombat { get; set; }
     internal bool WhisperPlayableCost0ThisTurn { get; set; }
+    internal int FastIntentDamageReductionThisTurn { get; set; }
+    internal bool WhispersCannotBeDiscardedThisTurn { get; set; }
+    internal bool RefundSwordIntentHalfOnKillThisTurn { get; set; }
+    internal int LastConsumedSwordIntentStacks { get; set; }
+    internal int NextTurnHandLimitPenalty { get; set; }
+    internal int FinisherKeepSwordIntentPercentThisTurn { get; set; }
+    internal bool IgnoreDamageCapThisTurn { get; set; }
+    internal int PostureBreakDebtBonusThisTurn { get; set; }
+    internal bool TurnEndPenaltyDrawMinus1IfNoCombo { get; set; }
     internal int CommonCardsPlayedThisTurn { get; set; }
     internal int CommonOrCommonerCardsPlayedThisTurn { get; set; }
     internal Dictionary<string, int> HealTriggersByCardId { get; } = new(StringComparer.Ordinal);
@@ -131,6 +140,11 @@ public sealed class EnemyState
     public string EffectiveName { get; internal set; }
     public bool IsCorruptedTier { get; internal set; }
     public bool IsAlive => Hp > 0;
+
+    internal int DivineCount { get; set; }
+    internal bool HealIntentConvertedToDebt { get; set; }
+    internal bool IntentInterruptedThisTurn { get; set; }
+    internal int MortalBodyTurns { get; set; }
 
     internal bool DeathRecorded { get; set; }
     internal bool StaggerBreakQueued { get; set; }
@@ -210,7 +224,11 @@ public sealed class CombatState
                 Ledger.Grudge,
                 Ledger.MaxGrudge,
                 Ledger.AuditEmpowerActive,
-                parries),
+                parries,
+                Player.IgnoreDamageCapThisTurn,
+                Player.FastIntentDamageReductionThisTurn,
+                Player.WhispersCannotBeDiscardedThisTurn,
+                Player.NextTurnHandLimitPenalty),
             Array.AsReadOnly(_enemies.Select(e => new EnemySnapshot(
                 e.EnemyId,
                 e.Definition,
@@ -233,7 +251,11 @@ public sealed class CombatState
                 e.Strength,
                 e.Thorns + e.TempThorns,
                 e.ActiveAuraId,
-                e.AuraSuspendedTurns)).ToArray()),
+                e.AuraSuspendedTurns,
+                e.DivineCount,
+                e.MortalBodyTurns,
+                e.IntentInterruptedThisTurn,
+                e.HealIntentConvertedToDebt)).ToArray()),
             Copy(Deck.DrawPile),
             Copy(Deck.Hand),
             Copy(Deck.Limbo),
@@ -266,7 +288,11 @@ public sealed record PlayerSnapshot(
     int LedgerGrudge,
     int LedgerMaxGrudge,
     bool LedgerAuditEmpowerActive,
-    IReadOnlyList<ActiveParryStance> ActiveParries);
+    IReadOnlyList<ActiveParryStance> ActiveParries,
+    bool IgnoreDamageCapThisTurn = false,
+    int FastIntentDamageReduction = 0,
+    bool WhispersCannotBeDiscardedThisTurn = false,
+    int NextTurnHandLimitPenalty = 0);
 
 public sealed record EnemySnapshot(
     string EnemyId,
@@ -290,7 +316,11 @@ public sealed record EnemySnapshot(
     int Strength = 0,
     int Thorns = 0,
     string? ActiveAuraId = null,
-    int AuraSuspendedTurns = 0);
+    int AuraSuspendedTurns = 0,
+    int DivineCount = 0,
+    int MortalBodyTurns = 0,
+    bool IntentInterruptedThisTurn = false,
+    bool HealIntentConvertedToDebt = false);
 
 public sealed record CombatSnapshot(
     int TurnNumber,

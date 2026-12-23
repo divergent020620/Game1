@@ -9,8 +9,8 @@ using WenJianLu.Core.Run;
 
 /// <summary>
 /// Unified top-level playable flow controller hosted by Main.tscn (interactive mode):
-/// TempleGreybox (meta_save.json) <-> RunGreybox (Act 1 connected map + embedded StS2 CombatGreybox + auto run_state.json)
-/// <-> Post-run Temple settlement. Zero image/art generation.
+/// TempleGreybox (meta_save.json) <-> RunGreybox (Act 1 connected map + embedded CombatGreybox + auto run_state.json)
+/// <-> Post-run Temple settlement.
 /// </summary>
 public partial class GameFlowController : Control
 {
@@ -23,6 +23,7 @@ public partial class GameFlowController : Control
     private EncounterCatalog _act1Encounters = null!;
 
     private string _saveDir = string.Empty;
+    private string? _layoutTestTempDir;
     private MetaSaveData _meta = new();
     private RunController? _activeRun;
 
@@ -43,13 +44,81 @@ public partial class GameFlowController : Control
         LoadCatalogs();
         LoadOrCreateMeta();
         BuildViews();
-        ShowTemple("欢迎回到山脚破庙：可打通经脉、解锁藏经阁配装，再下山讨薪。");
+
+        bool hasSavedRun = File.Exists(RunStatePath) || File.Exists(AtomicJsonStorage.GetBackupPath(RunStatePath));
+        string greeting = _meta.NarrativeFlags.CompletedRuns == 0 && !hasSavedRun
+            ? "雨夜破庙：漏雨落在欠条的「讫」字上，抹开墨，红印底下露出「未付」。"
+            : "山脚破庙：清点行囊、盘缠与武学，准备再次上山讨薪。";
+        ShowTemple(greeting);
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.F12)
+        {
+            bool devOn = GameDebugMode.Toggle();
+            GD.Print($"[WenJianLu] Runtime mode switched -> {(devOn ? "Developer Debug Mode" : "Player Mode")}");
+            GetViewport().SetInputAsHandled();
+        }
     }
 
     public void SetSaveDirectoryForTest(string dir)
     {
         _saveDir = dir;
         Directory.CreateDirectory(_saveDir);
+    }
+
+    /// <summary>Opens a fresh Act 1 map in an isolated save directory for TestGameFlowLayout.gd viewport visibility checks.</summary>
+    public bool OpenFreshMapForLayoutTest()
+    {
+        CleanupLayoutTestTempDir();
+        _layoutTestTempDir = Path.Combine(Path.GetTempPath(), "wenjianlu_map_layout_" + Guid.NewGuid().ToString("N"));
+        SetSaveDirectoryForTest(_layoutTestTempDir);
+        _meta = new MetaSaveData();
+        StartNewRunFromTemple(2026055UL, borrowTools: true);
+        return _activeRun is not null && _activeRun.State.Phase == RunPhase.MapNavigation;
+    }
+
+    /// <summary>Resolves Row 0 combat + reward so TestGameFlowLayout.gd can verify post-combat map scroll framing.</summary>
+    public bool ReturnToMapAfterFirstCombatForLayoutTest()
+    {
+        if (_activeRun is null || !_activeRun.HasActiveRun) return false;
+        var selectable = _activeRun.GetSelectableNodeIds();
+        if (selectable.Count == 0) return false;
+
+        _activeRun.SelectMapNode(selectable[0]);
+        if (_activeRun.ActiveCombat is not null)
+        {
+            _activeRun.RunAutomatedBotCombat();
+        }
+        if (_activeRun.State.Phase == RunPhase.CombatReward)
+        {
+            _activeRun.ClaimRewardSilver();
+            _activeRun.ClaimRewardPotion();
+            if (_activeRun.State.PendingRewardCards.Count > 0) _activeRun.ChooseCardReward(0);
+            else _activeRun.SkipCardReward();
+        }
+
+        SaveRunSnapshotIfAtNodeBoundary();
+        ShowRunView();
+        return _activeRun.State.Phase == RunPhase.MapNavigation && _activeRun.GetSelectableNodeIds().Count > 0;
+    }
+
+    /// <summary>Reloads saved run from disk so TestGameFlowLayout.gd can verify resume-map scroll framing.</summary>
+    public bool ResumeSavedMapForLayoutTest()
+    {
+        if (!File.Exists(RunStatePath)) return false;
+        ResumeSavedRunFromTemple();
+        return _activeRun is not null && _activeRun.State.Phase == RunPhase.MapNavigation && _activeRun.GetSelectableNodeIds().Count > 0;
+    }
+
+    public void CleanupLayoutTestTempDir()
+    {
+        if (!string.IsNullOrWhiteSpace(_layoutTestTempDir) && Directory.Exists(_layoutTestTempDir))
+        {
+            try { Directory.Delete(_layoutTestTempDir, recursive: true); } catch { }
+        }
+        _layoutTestTempDir = null;
     }
 
     /// <summary>
@@ -77,14 +146,14 @@ public partial class GameFlowController : Control
             SaveMeta();
 
             // 1. Start new run from Temple
-            StartNewRunFromTemple(2026055UL);
+            StartNewRunFromTemple(2026055UL, borrowTools: false);
             if (_activeRun is null || !_activeRun.HasActiveRun)
             {
                 result["error"] = "Failed to start new run from Temple.";
                 return result;
             }
 
-            // 2. Select Row 0 combat node -> enters embedded StS2 combat
+            // 2. Select Row 0 combat node -> enters embedded combat
             string startNode = _activeRun.GetSelectableNodeIds()[0];
             _activeRun.SelectMapNode(startNode);
             _runView!.AttachRunController(_activeRun, OnReturnToTempleRequested, SaveRunSnapshotIfAtNodeBoundary);
@@ -201,16 +270,17 @@ public partial class GameFlowController : Control
             _meta,
             hasSavedRun,
             onSaveMeta: SaveMeta,
-            onStartNewRun: () => StartNewRunFromTemple((ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()),
+            onStartNewRun: () => StartNewRunFromTemple((ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), borrowTools: false),
             onResumeSavedRun: ResumeSavedRunFromTemple,
-            bannerMessage: banner);
+            bannerMessage: banner,
+            onStartNewRunWithBorrowedTools: () => StartNewRunFromTemple((ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), borrowTools: true));
     }
 
-    private void StartNewRunFromTemple(ulong seed)
+    private void StartNewRunFromTemple(ulong seed, bool borrowTools = false)
     {
         SaveMeta();
         _activeRun = new RunController(_mergedCards, _qingChengCards, _commonerCards, _act1Enemies, _kungFus, _act1Encounters);
-        _activeRun.StartNewRunWithMeta(seed, _meta, _starterCards);
+        _activeRun.StartNewRunWithMeta(seed, _meta, _starterCards, borrowTools: borrowTools);
         SaveRunSnapshotIfAtNodeBoundary();
         ShowRunView();
     }
@@ -251,7 +321,7 @@ public partial class GameFlowController : Control
 
             SaveRunSnapshotIfAtNodeBoundary();
         }
-        ShowTemple("已暂存当前征程至 run_state.json，随时可点击「继续征程」回到大地图。");
+        ShowTemple("已暂存当前行程，随时可点击「继续上山」回到刚才的岔路口。");
     }
 
     private void SettleActiveRunAndReturnToTemple()
@@ -262,13 +332,15 @@ public partial class GameFlowController : Control
             return;
         }
 
+        string epilogue = StoryClueFormatter.GetRunEndNarrative(_activeRun.State);
         TempleSettlementReport report = TempleSettlementService.SettleRun(_meta, _activeRun.State);
         SaveMeta();
         AtomicJsonStorage.DeleteWithBackups(RunStatePath);
         _activeRun = null;
 
-        string outcomeText = report.Outcome == RunPhase.Victory ? "第一幕讨薪大捷" : "败退破庙";
-        ShowTemple($"{outcomeText}结算：实战感悟 +{report.CombatInsightGained}，武学残卷 +{report.MartialScrollsGained}（高窥真加成 +{report.HighInsightBonusScrolls}）。");
+        string outcomeText = report.Outcome == RunPhase.Victory ? "讨薪归来" : "败退回庙";
+        string bonusTxt = report.HighInsightBonusScrolls > 0 ? $"（高窥真加成 +{report.HighInsightBonusScrolls}）" : string.Empty;
+        ShowTemple($"{outcomeText}：{epilogue}  |  实战感悟 +{report.CombatInsightGained}，武学残卷 +{report.MartialScrollsGained}{bonusTxt}");
     }
 
     private static string ReadRequiredJson(string resPath)

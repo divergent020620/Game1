@@ -5,17 +5,18 @@ using Godot;
 using WenJianLu.Core.Map;
 
 /// <summary>
-/// StS2-style connected DAG map canvas: lays out Act 1 rows bottom-to-top with deterministic
+/// Ink-scroll connected DAG map canvas: lays out Act 1 rows bottom-to-top with deterministic
 /// horizontal jitter, draws ink path edges in _Draw(), highlights reachable branches on hover,
-/// and mounts interactive node buttons. Pure Control + _Draw(), zero art assets.
+/// exposes focus scroll target Y so selectable nodes are always framed in viewport, and uses
+/// unified Chinese ink-seal node badges instead of crude Emoji.
 /// </summary>
 public partial class MapGraphControl : Control
 {
     private const float RowSpacing = 74f;
     private const float TopPadding = 44f;
     private const float BottomPadding = 44f;
-    private const float NodeWidth = 152f;
-    private const float NodeHeight = 36f;
+    private const float NodeWidth = 166f;
+    private const float NodeHeight = 38f;
 
     private ActMap? _map;
     private HashSet<string> _selectable = new(StringComparer.Ordinal);
@@ -24,7 +25,11 @@ public partial class MapGraphControl : Control
     private string? _hoveredNodeId;
     private readonly Dictionary<string, Vector2> _nodeCenters = new(StringComparer.Ordinal);
     private readonly HashSet<string> _hoverReachable = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _leadsToHammer = new(StringComparer.Ordinal);
     private bool _corrupted;
+    private Action<string>? _onHoverHintChanged;
+
+    public float FocusScrollTargetY { get; private set; }
 
     public void BindMap(
         ActMap map,
@@ -33,7 +38,8 @@ public partial class MapGraphControl : Control
         string? currentNodeId,
         int insight,
         int insightThreshold,
-        Action<string> onNodeSelected)
+        Action<string> onNodeSelected,
+        Action<string>? onHoverHintChanged = null)
     {
         _map = map;
         _selectable = new HashSet<string>(selectableNodeIds, StringComparer.Ordinal);
@@ -42,6 +48,9 @@ public partial class MapGraphControl : Control
         _hoveredNodeId = null;
         _hoverReachable.Clear();
         _corrupted = insight >= insightThreshold;
+        _onHoverHintChanged = onHoverHintChanged;
+
+        ComputeNodesLeadingToHammer(map);
 
         foreach (Node child in GetChildren())
         {
@@ -67,7 +76,6 @@ public partial class MapGraphControl : Control
             {
                 MapNode node = rowNodes[i];
                 float baseFrac = rowNodes.Count == 1 ? 0.5f : (i + 0.5f) / rowNodes.Count;
-                // Deterministic subtle organic offset so map feels like a hand-drawn ink scroll
                 float jitter = ((node.Row * 37 + node.Column * 53) % 5 - 2) * 8f;
                 float x = Mathf.Clamp(60f + baseFrac * usableWidth + jitter, NodeWidth * 0.5f + 12f, canvasWidth - NodeWidth * 0.5f - 12f);
                 _nodeCenters[node.NodeId] = new Vector2(x, y);
@@ -75,38 +83,67 @@ public partial class MapGraphControl : Control
                 bool canSelect = _selectable.Contains(node.NodeId);
                 bool wasVisited = _visited.Contains(node.NodeId);
                 bool isCurrent = string.Equals(node.NodeId, _currentNodeId, StringComparison.Ordinal);
+                bool isHammerNode = string.Equals(node.SpecialTag, InkScrollMapGenerator.LaoWangHammerTag, StringComparison.Ordinal);
 
-                string icon = node.NodeType switch
+                string seal = isHammerNode ? "〔工棚〕" : node.NodeType switch
                 {
-                    MapNodeType.Combat => "⚔",
-                    MapNodeType.Elite => "💀",
-                    MapNodeType.Encounter => "❓",
-                    MapNodeType.Inn => "🔥",
-                    MapNodeType.Market => "💰",
-                    MapNodeType.Boss => "👹",
-                    _ => "·"
+                    MapNodeType.Combat => "〔战〕",
+                    MapNodeType.Elite => "〔英〕",
+                    MapNodeType.Encounter => "〔遇〕",
+                    MapNodeType.Inn => "〔栈〕",
+                    MapNodeType.Market => "〔市〕",
+                    MapNodeType.Boss => "〔首领〕",
+                    _ => "〔途〕"
                 };
 
-                string marker = isCurrent ? "● " : wasVisited ? "✓ " : canSelect ? "▶ " : "";
+                string marker = isCurrent ? "● " : wasVisited ? "✓ " : canSelect ? "▸ " : "";
                 string title = ActMap.GetNodeDisplayTitle(node, insight, insightThreshold);
+                string routeClue = !wasVisited && _leadsToHammer.Contains(node.NodeId) && !isHammerNode
+                    ? "\n有挑夫说，沿这条山路往后山走，工棚还在响夯。"
+                    : string.Empty;
 
                 var btn = new Button
                 {
-                    Text = $"{marker}{icon} {title}",
+                    Name = canSelect ? $"SelectableNode_{node.NodeId}" : $"MapNode_{node.NodeId}",
+                    Text = $"{marker}{seal} {title}",
                     Disabled = !canSelect,
                     Position = new Vector2(x - NodeWidth * 0.5f, y - NodeHeight * 0.5f),
                     Size = new Vector2(NodeWidth, NodeHeight),
                     ClipText = true,
-                    TooltipText = $"第 {r + 1} 层 · {title}"
+                    TooltipText = $"第 {r + 1} 层 · {title}{routeClue}"
                 };
                 btn.AddThemeFontSizeOverride("font_size", 12);
+                ApplyNodeButtonStyle(btn, node.NodeType, canSelect, wasVisited, isCurrent, isHammerNode);
 
                 string capturedId = node.NodeId;
+                string capturedHint = BuildNodeHoverHint(node, title, r + 1, canSelect, isHammerNode);
                 btn.Pressed += () => onNodeSelected(capturedId);
-                btn.MouseEntered += () => OnNodeHoverChanged(capturedId, true);
-                btn.MouseExited += () => OnNodeHoverChanged(capturedId, false);
+                btn.MouseEntered += () =>
+                {
+                    OnNodeHoverChanged(capturedId, true);
+                    _onHoverHintChanged?.Invoke(capturedHint);
+                };
+                btn.MouseExited += () =>
+                {
+                    OnNodeHoverChanged(capturedId, false);
+                    _onHoverHintChanged?.Invoke(string.Empty);
+                };
                 AddChild(btn);
             }
+        }
+
+        // Compute ideal scroll anchor so selectable row (plus 2 rows preview above) is framed cleanly
+        if (selectableNodeIds.Count > 0 && _nodeCenters.TryGetValue(selectableNodeIds[0], out Vector2 selCenter))
+        {
+            FocusScrollTargetY = selCenter.Y;
+        }
+        else if (_currentNodeId is not null && _nodeCenters.TryGetValue(_currentNodeId, out Vector2 curCenter))
+        {
+            FocusScrollTargetY = curCenter.Y;
+        }
+        else
+        {
+            FocusScrollTargetY = canvasHeight;
         }
 
         QueueRedraw();
@@ -145,6 +182,118 @@ public partial class MapGraphControl : Control
                 DrawDashedOrSolidLine(from, to, color, width, dashed: !bothVisited && !isNextSelectable);
             }
         }
+    }
+
+    private void ComputeNodesLeadingToHammer(ActMap map)
+    {
+        _leadsToHammer.Clear();
+        var hammerNodes = map.Nodes.Where(n => string.Equals(n.SpecialTag, InkScrollMapGenerator.LaoWangHammerTag, StringComparison.Ordinal)).ToList();
+        if (hammerNodes.Count == 0) return;
+
+        var parents = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (MapNode n in map.Nodes)
+        {
+            foreach (string next in n.NextNodeIds)
+            {
+                if (!parents.TryGetValue(next, out List<string>? list))
+                {
+                    list = new List<string>();
+                    parents[next] = list;
+                }
+                list.Add(n.NodeId);
+            }
+        }
+
+        var queue = new Queue<string>();
+        foreach (MapNode h in hammerNodes)
+        {
+            _leadsToHammer.Add(h.NodeId);
+            queue.Enqueue(h.NodeId);
+        }
+
+        while (queue.Count > 0)
+        {
+            string cur = queue.Dequeue();
+            if (!parents.TryGetValue(cur, out List<string>? plist)) continue;
+            foreach (string p in plist)
+            {
+                if (_leadsToHammer.Add(p))
+                {
+                    queue.Enqueue(p);
+                }
+            }
+        }
+    }
+
+    private string BuildNodeHoverHint(MapNode node, string title, int floor, bool canSelect, bool isHammerNode)
+    {
+        string desc = isHammerNode
+            ? "后山塌方工棚：有挑夫说，那里夜里还在响夯。可追查老王下落。"
+            : node.NodeType switch
+            {
+                MapNodeType.Combat => "普通遭遇战：可获盘缠、招式三选一，并有几率掉丹药。",
+                MapNodeType.Elite => "精英死斗：敌手凶悍，胜出可获丰厚盘缠与关键补强。",
+                MapNodeType.Encounter => "山道奇遇：审慎抉择，所作所为会影响线索与窥真走向。",
+                MapNodeType.Inn => "山道客栈：可歇脚回血、淬炼升级招式（+）或散功重修。",
+                MapNodeType.Market => "鬼市暗集：可买招式、购丹药，或花盘缠精简牌库。",
+                MapNodeType.Boss => "第一幕关底：青城执事坐镇，拿出欠条讨个公道。",
+                _ => string.Empty
+            };
+
+        string hammerLead = !isHammerNode && _leadsToHammer.Contains(node.NodeId)
+            ? "  |  ▸ 此路通往后山工棚（有挑夫说还在响夯）"
+            : string.Empty;
+        string stateTag = canSelect ? "【可前往】" : "【预览】";
+        return $"{stateTag} 第 {floor} 层 · {title} — {desc}{hammerLead}";
+    }
+
+    private void ApplyNodeButtonStyle(Button btn, MapNodeType type, bool canSelect, bool wasVisited, bool isCurrent, bool isHammer)
+    {
+        Color bg = isCurrent
+            ? new Color("3d2224")
+            : canSelect
+                ? (isHammer ? new Color("38291a") : new Color("28221c"))
+                : wasVisited
+                    ? new Color("1d2926", 0.85f)
+                    : new Color("171412", 0.78f);
+
+        Color border = isCurrent
+            ? new Color("d94f3d")
+            : canSelect
+                ? (isHammer ? new Color("f0a848") : new Color("e2c06b"))
+                : wasVisited
+                    ? new Color("5bb8a5", 0.7f)
+                    : type == MapNodeType.Boss
+                        ? new Color("b04a3e", 0.8f)
+                        : new Color("5a5146", 0.65f);
+
+        var normal = new StyleBoxFlat
+        {
+            BgColor = bg,
+            BorderColor = border,
+            BorderWidthLeft = canSelect || isCurrent ? 2 : 1,
+            BorderWidthTop = canSelect || isCurrent ? 2 : 1,
+            BorderWidthRight = canSelect || isCurrent ? 2 : 1,
+            BorderWidthBottom = canSelect || isCurrent ? 2 : 1,
+            CornerRadiusTopLeft = 4,
+            CornerRadiusTopRight = 4,
+            CornerRadiusBottomLeft = 4,
+            CornerRadiusBottomRight = 4,
+            ContentMarginLeft = 8,
+            ContentMarginRight = 8
+        };
+
+        var hover = (StyleBoxFlat)normal.Duplicate();
+        hover.BgColor = new Color("3b3124");
+        hover.BorderColor = new Color("ffd479");
+
+        btn.AddThemeStyleboxOverride("normal", normal);
+        btn.AddThemeStyleboxOverride("hover", hover);
+        btn.AddThemeStyleboxOverride("pressed", hover);
+        btn.AddThemeStyleboxOverride("disabled", normal);
+        btn.AddThemeColorOverride("font_color", canSelect ? new Color("fff3d4") : new Color("b8ae9e"));
+        btn.AddThemeColorOverride("font_hover_color", new Color("ffffff"));
+        btn.AddThemeColorOverride("font_disabled_color", wasVisited ? new Color("89d1c2") : new Color("8c8376"));
     }
 
     private void OnNodeHoverChanged(string nodeId, bool entered)

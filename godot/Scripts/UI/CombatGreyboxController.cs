@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using WenJianLu.Core.Data;
 using WenJianLu.Core.Deck;
+using WenJianLu.Core.Encounters;
 using WenJianLu.Core.Engine;
 using WenJianLu.Core.Events;
 using WenJianLu.Core.Run;
@@ -54,6 +55,10 @@ public partial class CombatGreyboxController : Control
     private Label? _deckInfoLabel;
     private Button? _endTurnButton;
     private HBoxContainer? _handContainer;
+    private PanelContainer? _introBarkPanel;
+    private Label? _introBarkLabel;
+    private IReadOnlySet<string>? _runStoryFlags;
+    private bool _introBarkDismissed;
 
     private readonly List<CardViewControl> _cardViews = new();
     private readonly List<EnemyViewControl> _enemyViews = new();
@@ -92,6 +97,7 @@ public partial class CombatGreyboxController : Control
         }
 
         _bridge.CombatEventConsumed += OnBridgeEventConsumed;
+        GameDebugMode.Changed += OnDebugModeChanged;
 
         if (!_isEmbeddedRunMode && !_bridge.HasActiveCombat)
         {
@@ -111,14 +117,17 @@ public partial class CombatGreyboxController : Control
         Func<IReadOnlyList<string>> getPotions,
         Func<int, int?, bool> onUsePotion,
         Action onCombatEnded,
-        Action onBotAutoResolve)
+        Action onBotAutoResolve,
+        IReadOnlySet<string>? storyFlags = null)
     {
         _isEmbeddedRunMode = true;
         _getRunPotions = getPotions;
         _onUseRunPotion = onUsePotion;
         _onEmbeddedCombatEnded = onCombatEnded;
         _onEmbeddedBotAuto = onBotAutoResolve;
+        _runStoryFlags = storyFlags;
         _embeddedEndNotified = false;
+        _introBarkDismissed = false;
         _selectedEnemyIndex = 0;
 
         if (_bridge is null)
@@ -202,6 +211,7 @@ public partial class CombatGreyboxController : Control
 
     public override void _ExitTree()
     {
+        GameDebugMode.Changed -= OnDebugModeChanged;
         if (_bridge is not null && GodotObject.IsInstanceValid(_bridge))
         {
             _bridge.CombatEventConsumed -= OnBridgeEventConsumed;
@@ -631,6 +641,39 @@ public partial class CombatGreyboxController : Control
         _bossXuanJiZiButton.Pressed += OnBossXuanJiZiPressed;
         topHBox.AddChild(_bossXuanJiZiButton);
 
+        // 1.5 Contextual Combat Narrative Intro Banner (dismissible or fades after Turn 1)
+        _introBarkPanel = new PanelContainer
+        {
+            Name = "CombatIntroBarkPanel",
+            Visible = false,
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter
+        };
+        _introBarkPanel.AddThemeStyleboxOverride("panel", GreyboxThemeFactory.CreateRulesPlaqueStyle());
+        mainVBox.AddChild(_introBarkPanel);
+
+        var barkHBox = new HBoxContainer();
+        barkHBox.AddThemeConstantOverride("separation", 10);
+        _introBarkPanel.AddChild(barkHBox);
+
+        _introBarkLabel = new Label
+        {
+            Text = string.Empty,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(460, 0)
+        };
+        _introBarkLabel.AddThemeFontSizeOverride("font_size", 13);
+        _introBarkLabel.AddThemeColorOverride("font_color", new Color("f4d593"));
+        barkHBox.AddChild(_introBarkLabel);
+
+        var dismissBarkBtn = new Button { Text = "×", CustomMinimumSize = new Vector2(26, 24) };
+        GreyboxThemeFactory.ApplyDarkInkButton(dismissBarkBtn);
+        dismissBarkBtn.Pressed += () =>
+        {
+            _introBarkDismissed = true;
+            if (_introBarkPanel is not null) _introBarkPanel.Visible = false;
+        };
+        barkHBox.AddChild(dismissBarkBtn);
+
         // 2. Wide-Open Borderless StS2 Battle Stage (Hero standing on Left Floor | Open Mountain Gate | Enemies on Right Floor)
         var arenaMargin = new MarginContainer { Name = "ArenaMargin", SizeFlagsVertical = SizeFlags.ExpandFill };
         arenaMargin.AddThemeConstantOverride("margin_left", 52);
@@ -895,12 +938,25 @@ public partial class CombatGreyboxController : Control
             >= 20 => new Color("5bb8b0"),
             _ => primary
         };
-        _insightLabel!.Text = $"窥真 {snap.Player.Insight}/100 · {insightStageName}";
+        _insightLabel!.Text = $"窥真 {snap.Player.Insight}/100（60 异变）· {insightStageName}";
         _insightLabel.AddThemeColorOverride("font_color", insightColor);
         _insightBar!.MaxValue = 100;
         _insightBar.Value = snap.Player.Insight;
         _insightBar.AddThemeStyleboxOverride("background", GreyboxThemeFactory.CreateProgressBarTrackStyle());
         _insightBar.AddThemeStyleboxOverride("fill", GreyboxThemeFactory.CreateProgressBarFillStyle(insightColor));
+
+        // Contextual combat narrative intro bark (shown on Turn 1 unless dismissed)
+        if (_introBarkPanel is not null && _introBarkLabel is not null)
+        {
+            string bark = (!_introBarkDismissed && snap.TurnNumber == 1 && snap.Enemies.Count > 0)
+                ? StoryClueFormatter.GetCombatIntroBark(snap.Enemies[0].Definition.Id, _runStoryFlags ?? new HashSet<string>(), corrupted)
+                : string.Empty;
+            _introBarkPanel.Visible = !string.IsNullOrEmpty(bark);
+            if (!string.IsNullOrEmpty(bark))
+            {
+                _introBarkLabel.Text = bark;
+            }
+        }
 
         string comboText = snap.Combo.Stage switch
         {
@@ -959,14 +1015,7 @@ public partial class CombatGreyboxController : Control
             var enemyCard = new EnemyViewControl();
             _enemiesContainer!.AddChild(enemyCard);
             enemyCard.EnemySelected += OnEnemySelected;
-            string intentText = enemy.IsStunned
-                ? "✦ 门户大开 · 眩晕"
-                : FormatLocalizedIntent(
-                    enemy.CurrentIntent.Name,
-                    enemy.CurrentIntent.Style,
-                    enemy.CurrentIntent.Damage,
-                    enemy.CurrentIntent.Hits,
-                    enemy.CurrentIntent.Block);
+            string intentText = CardTextFormatter.FormatEnemyIntent(enemy.CurrentIntent, enemy.IsStunned);
             enemyCard.Bind(
                 i,
                 enemy.EffectiveName,
@@ -1117,22 +1166,26 @@ public partial class CombatGreyboxController : Control
     private static string FormatRoleTag(EffectiveCardView view)
     {
         if (view.IsPollution) return view.RuntimeCounter > 0 ? $"污染(孵{view.RuntimeCounter}/2)" : "污染";
-        if (view.ParryStyle == ParryStyle.Soft) return "柔劲招架";
-        if (view.ParryStyle == ParryStyle.Hard) return "刚劲招架";
-        return view.ComboRole switch
+        var parts = new List<string>(2);
+        string comboCn = view.ComboRole switch
         {
-            ComboRole.Opener => "起手",
-            ComboRole.Chainer => "承接",
-            ComboRole.Finisher => "收势",
-            _ => view.CardType?.ToUpperInvariant() switch
-            {
-                "ATTACK" => "攻击",
-                "PARRY" => "招架",
-                "SKILL" => "身法",
-                "POWER" => "内功",
-                _ => view.CardType ?? string.Empty
-            }
+            ComboRole.Opener => "一·起手",
+            ComboRole.Chainer => "二·承接",
+            ComboRole.Finisher => "三·收势",
+            _ => string.Empty
         };
+        if (!string.IsNullOrEmpty(comboCn)) parts.Add(comboCn);
+
+        if (view.ParryStyle == ParryStyle.Soft) parts.Add("柔破刚");
+        else if (view.ParryStyle == ParryStyle.Hard) parts.Add("刚破快");
+
+        if (parts.Count == 0)
+        {
+            string typeCn = CardTextFormatter.FormatCardTypeCn(view.CardType);
+            if (!string.IsNullOrEmpty(typeCn)) parts.Add(typeCn);
+        }
+
+        return string.Join(" · ", parts);
     }
 
     private static string FormatStatusHint(EffectiveCardView view, GreyboxThemeFactory.CardVisualStyle style) => style switch
@@ -1333,9 +1386,10 @@ public partial class CombatGreyboxController : Control
             foreach (CardInstanceSnapshot card in source)
             {
                 EffectiveCardView view = _bridge.GetEffectiveCardView(card, _selectedEnemyIndex);
+                string desc = string.IsNullOrWhiteSpace(view.RulesDescription) ? view.PreviewSummary : view.RulesDescription;
                 _pileModalList.AddChild(new Label
                 {
-                    Text = $"[{view.Cost}费] {view.Name} · {FormatRoleTag(view)} — {view.PreviewSummary}",
+                    Text = $"[{view.Cost}气] {view.Name}（{FormatRoleTag(view)}）— {desc}",
                     AutowrapMode = TextServer.AutowrapMode.WordSmart
                 });
             }
@@ -1353,18 +1407,24 @@ public partial class CombatGreyboxController : Control
         }
     }
 
+    private void OnDebugModeChanged(bool _)
+    {
+        ApplyEmbeddedModeVisibility();
+        RefreshView();
+    }
+
     private void ApplyEmbeddedModeVisibility()
     {
-        bool showSandbox = !_isEmbeddedRunMode;
-        if (_titleLabel is not null) _titleLabel.Visible = showSandbox;
-        if (_tutorialButton is not null) _tutorialButton.Visible = showSandbox;
-        if (_resetNormalButton is not null) _resetNormalButton.Visible = showSandbox;
-        if (_resetThresholdButton is not null) _resetThresholdButton.Visible = showSandbox;
-        if (_archetypeQingChengButton is not null) _archetypeQingChengButton.Visible = showSandbox;
-        if (_archetypeCommonerButton is not null) _archetypeCommonerButton.Visible = showSandbox;
-        if (_bossQingFengButton is not null) _bossQingFengButton.Visible = showSandbox;
-        if (_bossXuanJiZiButton is not null) _bossXuanJiZiButton.Visible = showSandbox;
-        if (_embeddedBotButton is not null) _embeddedBotButton.Visible = _isEmbeddedRunMode;
+        bool showDebugSandbox = !_isEmbeddedRunMode || GameDebugMode.IsEnabled;
+        if (_titleLabel is not null) _titleLabel.Visible = !_isEmbeddedRunMode;
+        if (_tutorialButton is not null) _tutorialButton.Visible = !_isEmbeddedRunMode;
+        if (_resetNormalButton is not null) _resetNormalButton.Visible = showDebugSandbox;
+        if (_resetThresholdButton is not null) _resetThresholdButton.Visible = showDebugSandbox;
+        if (_archetypeQingChengButton is not null) _archetypeQingChengButton.Visible = showDebugSandbox;
+        if (_archetypeCommonerButton is not null) _archetypeCommonerButton.Visible = showDebugSandbox;
+        if (_bossQingFengButton is not null) _bossQingFengButton.Visible = showDebugSandbox;
+        if (_bossXuanJiZiButton is not null) _bossXuanJiZiButton.Visible = showDebugSandbox;
+        if (_embeddedBotButton is not null) _embeddedBotButton.Visible = _isEmbeddedRunMode && GameDebugMode.IsEnabled;
         if (_potionBarContainer is not null) _potionBarContainer.Visible = _isEmbeddedRunMode;
     }
 
@@ -1438,13 +1498,25 @@ public partial class CombatGreyboxController : Control
             {
                 case CardPlayedEvent:
                 case UltimateCastEvent:
-                case LedgerAuditedEvent:
                     if (!heroLunged)
                     {
                         heroLunged = true;
                         _playerStage?.PlayAttackLunge(_fastMode);
                     }
                     if (evt is UltimateCastEvent) maxShake = Mathf.Max(maxShake, 9f);
+                    break;
+
+                case LedgerAuditedEvent audit:
+                    if (!heroLunged)
+                    {
+                        heroLunged = true;
+                        _playerStage?.PlayAttackLunge(_fastMode);
+                    }
+                    text = audit.BurnedPollutionCount > 0
+                        ? $"✦ 核对账目 · 焚毁{audit.BurnedPollutionCount}张 · 穿甲+{audit.BonusTrueDamage} ✦"
+                        : $"✦ 核对账目 · 下次攻击穿甲+{audit.BonusTrueDamage} ✦";
+                    color = GreyboxThemeFactory.GoldFlameAccent;
+                    maxShake = Mathf.Max(maxShake, 9f);
                     break;
 
                 case DamageDealtEvent dmg:

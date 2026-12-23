@@ -234,12 +234,12 @@ public partial class CardViewControl : PanelContainer
     {
         if (_titleLabel is not null) return;
 
-        CustomMinimumSize = new Vector2(152, 206);
+        CustomMinimumSize = new Vector2(158, 212);
         SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
 
         var vbox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        vbox.AddThemeConstantOverride("separation", 4);
+        vbox.AddThemeConstantOverride("separation", 3);
         AddChild(vbox);
 
         // Header Row: Qi Cost Orb Badge + Card Name
@@ -261,7 +261,7 @@ public partial class CardViewControl : PanelContainer
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _qiCostLabel.AddThemeFontSizeOverride("font_size", 11);
+        _qiCostLabel.AddThemeFontSizeOverride("font_size", 12);
         _qiBadgePanel.AddChild(_qiCostLabel);
 
         _titleLabel = new Label
@@ -272,14 +272,14 @@ public partial class CardViewControl : PanelContainer
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _titleLabel.AddThemeFontSizeOverride("font_size", 12);
+        _titleLabel.AddThemeFontSizeOverride("font_size", 13);
         headerRow.AddChild(_titleLabel);
 
         // 16:10 Card Art Illustration Frame
         _artRect = new TextureRect
         {
             Name = "CardArt",
-            CustomMinimumSize = new Vector2(132, 76),
+            CustomMinimumSize = new Vector2(138, 66),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
             MouseFilter = MouseFilterEnum.Ignore
@@ -294,7 +294,7 @@ public partial class CardViewControl : PanelContainer
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _badgeLabel.AddThemeFontSizeOverride("font_size", 10);
+        _badgeLabel.AddThemeFontSizeOverride("font_size", 11);
         vbox.AddChild(_badgeLabel);
 
         // Recessed Dark Ink Rules Plaque
@@ -313,10 +313,10 @@ public partial class CardViewControl : PanelContainer
             VerticalAlignment = VerticalAlignment.Center,
             ClipText = true,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            MaxLinesVisible = 4,
+            MaxLinesVisible = 6,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _rulesLabel.AddThemeFontSizeOverride("font_size", 11);
+        _rulesLabel.AddThemeFontSizeOverride("font_size", 13);
         _rulesPlaque.AddChild(_rulesLabel);
     }
 }

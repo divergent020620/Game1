@@ -10,7 +10,14 @@ public sealed record ComboContext(
     bool OpenerTriggered,
     bool ChainerTriggered,
     bool FinisherTriggered,
-    ComboStage StageBefore);
+    ComboStage StageBefore)
+{
+    /// <summary>True when this play consumed one stack of "next cards count as opener".</summary>
+    public bool UsedNextAsOpener { get; init; }
+
+    /// <summary>True when this play consumed one stack of "next cards count as chainer".</summary>
+    public bool UsedNextAsChainer { get; init; }
+}
 
 /// <summary>Immutable read-only view of the combo tracker exposed to engine snapshots.</summary>
 public sealed record ComboSnapshot(
@@ -41,6 +48,15 @@ public sealed class ComboTracker
 
     public bool FirstFinisherPreservedThisTurn { get; private set; }
 
+    /// <summary>Remaining cards this turn that count as satisfying the opener condition (清风拂袖).</summary>
+    public int NextCardsAsOpenerCount { get; private set; }
+
+    /// <summary>Remaining cards this turn that count as satisfying the chainer condition (黑雾吐息).</summary>
+    public int NextCardsAsChainerCount { get; private set; }
+
+    /// <summary>True once any chainer/finisher combo trigger has fired this turn.</summary>
+    public bool AnyComboTriggeredThisTurn { get; private set; }
+
     /// <summary>Parses a card's comboRole field; unknown or empty values fall back to <see cref="ComboRole.None"/>.</summary>
     public static ComboRole ParseComboRole(string comboRole)
     {
@@ -66,6 +82,19 @@ public sealed class ComboTracker
         KeepChainOnDefend = false;
         PreserveFirstFinisher = false;
         FirstFinisherPreservedThisTurn = false;
+        NextCardsAsOpenerCount = 0;
+        NextCardsAsChainerCount = 0;
+        AnyComboTriggeredThisTurn = false;
+    }
+
+    public void AddNextCardsAsOpener(int count)
+    {
+        if (count > 0) NextCardsAsOpenerCount = checked(NextCardsAsOpenerCount + count);
+    }
+
+    public void AddNextCardsAsChainer(int count)
+    {
+        if (count > 0) NextCardsAsChainerCount = checked(NextCardsAsChainerCount + count);
     }
 
     /// <summary>Predicts combo triggers for playing <paramref name="card"/> next without mutating state.</summary>
@@ -74,17 +103,31 @@ public sealed class ComboTracker
         ArgumentNullException.ThrowIfNull(card);
 
         var role = ParseComboRole(card.ComboRole);
-        var openerTriggered = role == ComboRole.Opener;
-        var chainerTriggered = role == ComboRole.Chainer && Stage is ComboStage.Opened or ComboStage.Chained;
-        var finisherTriggered = role == ComboRole.Finisher && Stage == ComboStage.Chained;
+        bool asOpener = NextCardsAsOpenerCount > 0;
+        bool asChainer = NextCardsAsChainerCount > 0;
+        var effectiveRole = role;
+        if (role == ComboRole.None)
+        {
+            if (asChainer) effectiveRole = ComboRole.Chainer;
+            else if (asOpener) effectiveRole = ComboRole.Opener;
+        }
+
+        var openerTriggered = effectiveRole == ComboRole.Opener || asOpener;
+        var chainerTriggered = effectiveRole == ComboRole.Chainer
+            && (Stage is ComboStage.Opened or ComboStage.Chained || asChainer);
+        var finisherTriggered = effectiveRole == ComboRole.Finisher && Stage == ComboStage.Chained;
 
         return new ComboContext(
-            CardsPlayedThisTurn == 0,
-            role,
+            CardsPlayedThisTurn == 0 || asOpener,
+            effectiveRole,
             openerTriggered,
             chainerTriggered,
             finisherTriggered,
-            Stage);
+            Stage)
+        {
+            UsedNextAsOpener = asOpener,
+            UsedNextAsChainer = asChainer,
+        };
     }
 
     /// <summary>
@@ -98,6 +141,9 @@ public sealed class ComboTracker
 
         var previousStage = Stage;
         CardsPlayedThisTurn++;
+        if (context.ChainerTriggered || context.FinisherTriggered) AnyComboTriggeredThisTurn = true;
+        if (context.UsedNextAsOpener && NextCardsAsOpenerCount > 0) NextCardsAsOpenerCount--;
+        if (context.UsedNextAsChainer && NextCardsAsChainerCount > 0) NextCardsAsChainerCount--;
 
         switch (context.CardRole)
         {

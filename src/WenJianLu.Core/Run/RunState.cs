@@ -97,6 +97,10 @@ public sealed class RunState
     public int FirstTurnExtraDraw { get; internal set; }
     public int StartingGrudge { get; internal set; }
     public bool IsAmbushCombat { get; internal set; }
+    /// <summary>True when the run was started with the first-run "带上家伙事" borrowed-tools opener.</summary>
+    public bool BorrowedToolsActive { get; set; }
+    /// <summary>Forces the first Act 1 row-0 combat to face the gatekeeper (first-run borrowed-tools onboarding).</summary>
+    public bool ForceOpeningGatekeeper { get; set; }
 
     public bool IsDeckCardUpgraded(int index)
         => index >= 0 && index < DeckUpgradedFlags.Count && DeckUpgradedFlags[index];

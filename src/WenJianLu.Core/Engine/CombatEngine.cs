@@ -185,6 +185,8 @@ public sealed class CombatEngine
 
         // Lock the effective face once before any state mutation (dual-state snapshot contract).
         var effectiveState = _insight.GetEffectiveCardState(card.Definition);
+        if (GetPlayConditionRejection(card.Definition, effectiveState) is { } conditionRejection)
+            return Reject(conditionRejection);
         int effectiveCost = ComputeEffectiveCardCost(card.Definition, card.TurnCostOverride ?? effectiveState.Cost, out bool discountApplies);
         if (State.Player.CurrentQi < effectiveCost) return Reject("Insufficient qi.");
         var targetError = ValidateEffectTargets(effectiveState.Effects, targetEnemyIndex);
@@ -433,7 +435,23 @@ public sealed class CombatEngine
             if (!ResolveHandPollutionAtEndOfTurn()) return;
             ApplyPlayerTurnEndKungFuAndPowers();
             if (State.Outcome != CombatOutcome.Ongoing) return;
-            State.Deck.DiscardHand(Emit, NextSeq, State.TurnNumber);
+            if (State.Player.TurnEndPenaltyDrawMinus1IfNoCombo && !_combo.AnyComboTriggeredThisTurn)
+            {
+                State.Player.NextTurnDrawDelta -= 1;
+            }
+            State.Player.TurnEndPenaltyDrawMinus1IfNoCombo = false;
+            if (State.Player.WhispersCannotBeDiscardedThisTurn)
+            {
+                foreach (var card in State.Deck.Hand.ToArray())
+                {
+                    if (card.Definition.RetainInHand || card.Definition.Id == WhisperCardId) continue;
+                    State.Deck.Move(card, CardZone.Hand, CardZone.DiscardPile, "EndTurn", Emit, NextSeq, State.TurnNumber);
+                }
+            }
+            else
+            {
+                State.Deck.DiscardHand(Emit, NextSeq, State.TurnNumber);
+            }
             Emit(new TurnEndedEvent(NextSeq(), State.TurnNumber, CombatSide.Player));
             ResolveActions();
             if (State.Outcome != CombatOutcome.Ongoing) return;
@@ -892,10 +910,18 @@ public sealed class CombatEngine
         State.Player.NoBlockThisTurn = State.Player.NoBlockNextTurn;
         State.Player.NoBlockNextTurn = false;
         State.Player.WhisperPlayableCost0ThisTurn = false;
+        State.Player.FastIntentDamageReductionThisTurn = 0;
+        State.Player.WhispersCannotBeDiscardedThisTurn = false;
+        State.Player.RefundSwordIntentHalfOnKillThisTurn = false;
+        State.Player.FinisherKeepSwordIntentPercentThisTurn = 0;
+        State.Player.IgnoreDamageCapThisTurn = false;
+        State.Player.PostureBreakDebtBonusThisTurn = 0;
+        State.Player.TurnEndPenaltyDrawMinus1IfNoCombo = false;
         State.Player.CommonCardsPlayedThisTurn = 0;
         State.Player.CommonOrCommonerCardsPlayedThisTurn = 0;
         State.Player.NextCardCostDelta = 0;
         State.Player.NextCardCostFilterTag = null;
+        foreach (var enemy in State.Enemies) enemy.IntentInterruptedThisTurn = false;
         if (State.Player.WeakTurns > 0) State.Player.WeakTurns--;
         if (State.Player.VulnerableTurns > 0) State.Player.VulnerableTurns--;
 
@@ -918,7 +944,9 @@ public sealed class CombatEngine
         _context!.CurrentComboContext = null;
         Emit(new TurnStartedEvent(NextSeq(), State.TurnNumber, CombatSide.Player, State.Player.CurrentQi));
         int extraFirstTurn = State.TurnNumber == 1 ? Math.Max(0, _startOptions.FirstTurnExtraDraw) : 0;
-        int drawCount = Math.Max(0, State.Player.CardsPerTurn + State.Player.NextTurnDrawDelta + extraFirstTurn);
+        int handLimitPenalty = State.Player.NextTurnHandLimitPenalty;
+        State.Player.NextTurnHandLimitPenalty = 0;
+        int drawCount = Math.Max(0, State.Player.CardsPerTurn + State.Player.NextTurnDrawDelta + extraFirstTurn - handLimitPenalty);
         State.Player.NextTurnDrawDelta = 0;
         State.Deck.Draw(drawCount, _rng!.DeckRng, Emit, NextSeq, State.TurnNumber);
         ApplyTurnStartKungFuAndPowers(isFirstTurn: State.TurnNumber == 1);
@@ -965,7 +993,7 @@ public sealed class CombatEngine
             if (enemy.DeathRecorded) continue;
             enemy.DeathRecorded = true;
             int grudgeGain = 1;
-            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveWoodenPuppet && _insight.IsCorruptedTier)
+            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveWoodenPuppet && _insight.IsCorruptedTier && enemy.MortalBodyTurns <= 0)
             {
                 grudgeGain += 2;
             }
@@ -973,7 +1001,7 @@ public sealed class CombatEngine
             Emit(new LedgerGrudgeChangedEvent(NextSeq(), State.TurnNumber, applied, _ledger.Grudge, _ledger.MaxGrudge, "EnemyKilled"));
 
             // Sprint 4: Corrupted Scribe Cyst bursts 2 Whispers on non-Finisher death.
-            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveScribeCyst && _insight.IsCorruptedTier)
+            if (enemy.Definition.SpecialPassiveId == BossAiController.PassiveScribeCyst && _insight.IsCorruptedTier && enemy.MortalBodyTurns <= 0)
             {
                 bool killedByFinisher = _context?.ActiveSourceCard is { ComboRole: var role }
                     && string.Equals(role, "FINISHER", StringComparison.OrdinalIgnoreCase);
@@ -1202,6 +1230,7 @@ public sealed class CombatEngine
                         Emit(new PostureChangedEvent(NextSeq(), State.TurnNumber, enemy.EnemyId, enemy.Posture - before, enemy.Posture, enemy.MaxPosture));
                     }
                     enemy.AttackDownThisTurn = 0;
+                    if (enemy.MortalBodyTurns > 0) enemy.MortalBodyTurns--;
                     if (enemy.WeakTurns > 0) enemy.WeakTurns--;
                 }
             });
@@ -1385,6 +1414,30 @@ public sealed class CombatEngine
         return State.Phase != CombatPhase.PlayerTurn ? "It is not the player's turn." : null;
     }
 
+    /// <summary>
+    /// JSON <c>playCondition</c> is not part of the loaded card model, so the three cards that declare one
+    /// are guarded structurally here to keep PlayCard in lockstep with the displayed rule text.
+    /// </summary>
+    private string? GetPlayConditionRejection(CardDefinition definition, CardStateDefinition effectiveState)
+    {
+        if (definition.Id == "qc_qingfeng" && ReferenceEquals(effectiveState, definition.NormalState))
+        {
+            if (!_combo.EvaluateForPlay(definition).IsFirstCardOfTurn)
+                return "清风拂袖只能在本回合首张打出。";
+        }
+        else if (definition.Id == "qc_taixu" && ReferenceEquals(effectiveState, definition.NormalState))
+        {
+            if (_combo.Stage is not (ComboStage.Opened or ComboStage.Chained) && _combo.ChainCount <= 0)
+                return "太虚引气只能在连招状态下打出。";
+        }
+        else if (definition.Id == "sj_cuikou")
+        {
+            if (!_combo.EvaluateForPlay(definition).ChainerTriggered)
+                return "啐口吐沫只能在触发承接连招时打出。";
+        }
+        return null;
+    }
+
     private long NextSeq() => ++_sequence;
     private void RecordDirect(CombatEvent combatEvent)
     {
@@ -1433,6 +1486,14 @@ public sealed class CombatEngine
             bool highlightFinisher,
             int? previewTargetEnemyIndex)
     {
+        _ = highlightFinisher; // combo state is resolved below from the live tracker (including opener/chainer statuses)
+        var previewCtx = _combo.EvaluateForPlay(definition);
+        EnemyState? target = null;
+        if (previewTargetEnemyIndex is int idx && idx >= 0 && idx < State.Enemies.Count && State.Enemies[idx].Hp > 0)
+        {
+            target = State.Enemies[idx];
+        }
+
         int baseDmg = 0;
         int hits = 1;
         int baseBlk = 0;
@@ -1440,46 +1501,21 @@ public sealed class CombatEngine
         int drawCards = 0;
         int debtApply = 0;
         int insightDelta = 0;
+        int simulatedPosture = target?.Posture ?? 0;
 
-        foreach (var eff in effective.Effects)
-        {
-            int val = upgraded ? eff.Upgraded : eff.Base;
-            switch (eff.Op.ToUpperInvariant())
-            {
-                case "DEAL_DAMAGE":
-                case "CONSUME_RESOURCE_DAMAGE":
-                case "CONSUME_DEBT_DAMAGE":
-                    if (baseDmg == 0)
-                    {
-                        baseDmg = val;
-                        hits = Math.Max(1, eff.Hits);
-                    }
-                    break;
-                case "GAIN_BLOCK":
-                case "APPLY_PARRY":
-                    baseBlk += val;
-                    break;
-                case "BREAK_POSTURE":
-                    postureBreak += val;
-                    break;
-                case "DRAW_CARDS":
-                    drawCards += val;
-                    break;
-                case "APPLY_DEBT":
-                    debtApply += val;
-                    break;
-                case "MODIFY_INSIGHT":
-                    insightDelta += val;
-                    break;
-            }
-        }
+        var damageScaler = new Func<int, int>(raw => ScalePreviewDamage(raw, definition, target));
+        var blockScaler = new Func<int, int>(raw => State.Player.NoBlockThisTurn ? 0 : raw);
 
-        int previewDmg = ScalePreviewDamage(baseDmg, highlightFinisher, previewTargetEnemyIndex);
+        CollectPreviewEffects(effective.Effects, definition, upgraded, previewCtx, target,
+            ref baseDmg, ref hits, ref baseBlk, ref postureBreak, ref drawCards, ref debtApply, ref insightDelta,
+            ref simulatedPosture, blockScaler);
+
+        int previewDmg = baseDmg > 0 ? damageScaler(baseDmg) : 0;
         int previewBlk = State.Player.NoBlockThisTurn ? 0 : baseBlk;
 
         var parts = new List<string>(4);
         if (previewDmg > 0) parts.Add(hits > 1 ? $"伤 {previewDmg}×{hits}" : $"伤 {previewDmg}");
-        if (baseBlk > 0) parts.Add($"架势 {previewBlk}");
+        if (previewBlk > 0) parts.Add($"架势 {previewBlk}");
         if (postureBreak > 0) parts.Add($"破定 {postureBreak}");
         if (debtApply > 0) parts.Add($"欠账+{debtApply}");
         if (drawCards > 0) parts.Add($"抽 {drawCards}");
@@ -1493,29 +1529,197 @@ public sealed class CombatEngine
         else if (definition.ParryStyle == "HARD") keywords.Add("HARD_PARRY");
         if (definition.IsPollution) keywords.Add("POLLUTION");
         if (definition.ExhaustOnPlay) keywords.Add("EXHAUST");
+        CollectPreviewKeywords(effective.Effects, keywords);
 
-        var clauses = new List<string>();
-        DescribeEffectsList(effective.Effects, upgraded, highlightFinisher, previewTargetEnemyIndex, clauses, keywords);
-        if (definition.ExhaustOnPlay) clauses.Add("消耗");
-        if (definition.RetainInHand) clauses.Add("保留");
-        if (definition.Unplayable) clauses.Insert(0, "不可打出");
-
-        string rulesDesc = clauses.Count > 0 ? string.Join("；", clauses) + "。" : effective.FlavorText;
+        bool effectiveIsAlt = definition.AltState is not null && ReferenceEquals(effective, definition.AltState);
+        string rulesDesc = CardTextFormatter.FormatCardRules(
+            definition,
+            isCorruptedTier: effectiveIsAlt,
+            upgraded: upgraded,
+            damageScaler: damageScaler,
+            blockScaler: blockScaler,
+            currentSwordIntent: State.Player.SwordIntent,
+            isChainerActive: previewCtx.ChainerTriggered,
+            isFinisherActive: previewCtx.FinisherTriggered);
         return (baseDmg, previewDmg, hits, baseBlk, previewBlk, postureBreak, summary, rulesDesc, keywords.ToArray());
     }
 
-    private int ScalePreviewDamage(int rawDmg, bool highlightFinisher, int? previewTargetEnemyIndex)
+    private void CollectPreviewEffects(
+        IReadOnlyList<CardEffectDefinition>? effects,
+        CardDefinition definition,
+        bool upgraded,
+        ComboContext previewCtx,
+        EnemyState? target,
+        ref int baseDmg,
+        ref int hits,
+        ref int baseBlk,
+        ref int postureBreak,
+        ref int drawCards,
+        ref int debtApply,
+        ref int insightDelta,
+        ref int simulatedPosture,
+        Func<int, int> blockScaler)
+    {
+        if (effects is null) return;
+        foreach (var eff in effects)
+        {
+            if (eff is null) continue;
+            int val = upgraded ? eff.Upgraded : eff.Base;
+            switch ((eff.Op ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                case "CONDITIONAL":
+                case "BRANCH_DAMAGE":
+                    {
+                        bool cond = EvaluatePreviewCondition(eff.Condition, previewCtx, target, simulatedPosture);
+                        IReadOnlyList<CardEffectDefinition>? branch;
+                        if (eff.IfTrue is { Count: > 0 } || eff.IfFalse is { Count: > 0 })
+                        {
+                            branch = cond ? eff.IfTrue ?? eff.Then : eff.IfFalse ?? eff.Then;
+                        }
+                        else
+                        {
+                            branch = cond ? eff.Then : null;
+                        }
+                        if (branch is not null)
+                        {
+                            CollectPreviewEffects(branch, definition, upgraded, previewCtx, target,
+                                ref baseDmg, ref hits, ref baseBlk, ref postureBreak, ref drawCards, ref debtApply,
+                                ref insightDelta, ref simulatedPosture, blockScaler);
+                        }
+                        break;
+                    }
+                case "DEAL_DAMAGE":
+                    {
+                        if (baseDmg == 0)
+                        {
+                            int factor = upgraded ? eff.ScaleUpgradedFactor : eff.ScaleFactor;
+                            int raw = val + ComputePreviewDynamicScale(eff.ScaleBy, target, factor);
+                            baseDmg = Math.Max(0, raw);
+                            hits = Math.Max(1, eff.Hits);
+                        }
+                        break;
+                    }
+                case "CONSUME_RESOURCE_DAMAGE":
+                    {
+                        if (baseDmg == 0)
+                        {
+                            int perStack = upgraded ? eff.PerStackUpgradedBonus : eff.PerStackBonus;
+                            bool sword = string.Equals(eff.Resource, "SWORD_INTENT", StringComparison.OrdinalIgnoreCase);
+                            bool qi = string.Equals(eff.Resource, "QI", StringComparison.OrdinalIgnoreCase);
+                            int currentStacks = sword ? State.Player.SwordIntent : qi ? State.Player.CurrentQi : 0;
+                            baseDmg = Math.Max(0, val + currentStacks * perStack);
+                            hits = Math.Max(1, eff.Hits);
+                        }
+                        break;
+                    }
+                case "CONSUME_DEBT_DAMAGE":
+                    {
+                        if (baseDmg == 0)
+                        {
+                            int perStack = upgraded ? eff.PerStackUpgradedBonus : eff.PerStackBonus;
+                            int debt = target?.Debt ?? 0;
+                            int consumed = debt <= 0
+                                ? 0
+                                : eff.RatioPercent >= 100 ? debt : (int)Math.Ceiling(debt * eff.RatioPercent / 100.0);
+                            baseDmg = Math.Max(0, val + consumed * perStack);
+                            hits = Math.Max(1, eff.Hits);
+                        }
+                        break;
+                    }
+                case "GAIN_BLOCK":
+                case "APPLY_PARRY":
+                    baseBlk += blockScaler(val);
+                    break;
+                case "BREAK_POSTURE":
+                    {
+                        int factor = upgraded ? eff.ScaleUpgradedFactor : eff.ScaleFactor;
+                        int pb = Math.Max(0, val + ComputePreviewDynamicScale(eff.ScaleBy, target, factor));
+                        postureBreak += pb;
+                        if (target is not null) simulatedPosture = Math.Max(0, simulatedPosture - pb);
+                        break;
+                    }
+                case "DRAW_CARDS":
+                    drawCards += val;
+                    break;
+                case "APPLY_DEBT":
+                    debtApply += val + ComputePreviewDynamicScale(eff.ScaleBy, target, upgraded ? eff.ScaleUpgradedFactor : eff.ScaleFactor);
+                    break;
+                case "MODIFY_INSIGHT":
+                    insightDelta += val;
+                    break;
+            }
+        }
+    }
+
+    private bool EvaluatePreviewCondition(string? condition, ComboContext previewCtx, EnemyState? target, int simulatedPosture)
+        => (condition ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "IS_FIRST_CARD_OF_TURN" => previewCtx.IsFirstCardOfTurn,
+            "COMBO_CHAINER_TRIGGERED" or "IS_COMBO_CHAINER" => previewCtx.ChainerTriggered,
+            "COMBO_FINISHER_TRIGGERED" or "IS_COMBO_FINISHER" => previewCtx.FinisherTriggered,
+            "HIT_TWO_OR_MORE_ENEMIES" => State.Enemies.Count(e => e.Hp > 0) >= 2,
+            "TARGET_KILLED" => false,
+            "STAGGER_BREAK_TRIGGERED" => target is { Hp: > 0 } && (target.IsStunned || simulatedPosture <= 0),
+            "TARGET_HAS_BLOCK_OR_DEFEND_INTENT" => target is { Hp: > 0 }
+                && (target.Block > 0
+                    || target.CurrentIntent.Block > 0
+                    || PostureParryResolver.ParseIntentStyle(target.CurrentIntent.Style) == IntentStyle.Buff),
+            "TARGET_HAS_BLOCK" => target is { Hp: > 0, Block: > 0 },
+            "TARGET_HAS_BONE_ARMOR_OR_DIVINE_STATUS" => target is { Hp: > 0 } && (target.BoneArmor > 0 || target.IsCorruptedTier),
+            "TARGET_INTENT_HEAL" => target is { Hp: > 0 } && target.CurrentIntent.Name.Contains("回", StringComparison.Ordinal),
+            "TARGET_INTENT_TOXIC" or "ENEMY_INTENT_HAS_POISON" => target is { Hp: > 0 }
+                && (target.CurrentIntent.InternalInjury > 0 || !string.IsNullOrWhiteSpace(target.CurrentIntent.InjectCardId)),
+            "NO_POLLUTION_IN_HAND" => State.Deck.Hand.All(c => !c.Definition.IsPollution),
+            "SOLE_WHISPER_IN_HAND" => State.Deck.Hand.Count(c => c.Definition.Id == WhisperCardId) == 1,
+            "FINISHER_PLAYED_LAST_TURN" => State.Player.FinisherPlayedLastTurn,
+            _ => false,
+        };
+
+    private int ComputePreviewDynamicScale(string? scaleBy, EnemyState? target, int scaleFactor)
+    {
+        if (string.IsNullOrWhiteSpace(scaleBy) || scaleFactor == 0) return 0;
+        int count = (scaleBy ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "HAND_COUNT" => State.Deck.Hand.Count,
+            "POLLUTION_IN_HAND" => State.Deck.Hand.Count(c => c.Definition.IsPollution),
+            "TARGET_DEBT" => target?.Debt ?? 0,
+            "CARDS_PLAYED_THIS_TURN" => _combo.CardsPlayedThisTurn,
+            "DAMAGE_TAKEN_COUNT" => State.Player.DamageTakenCountThisCombat,
+            "BURNED_POLLUTION_COUNT" => State.Player.BurnedPollutionCountThisCombat,
+            "COMBO_COUNT_THIS_TURN" => _combo.ChainCount,
+            _ => 0,
+        };
+        return checked(count * scaleFactor);
+    }
+
+    /// <summary>Applies only real settlement bonuses (debt/commoner/chainer/finisher/weak/vulnerable/audit). No unconditional finisher multiplier.</summary>
+    private int ScalePreviewDamage(int rawDmg, CardDefinition definition, EnemyState? target)
     {
         if (rawDmg <= 0) return 0;
         int dmg = rawDmg;
-        if (highlightFinisher && State.Player.SwordIntent > 0) dmg += State.Player.SwordIntent * 3;
-        if (highlightFinisher) dmg = (int)Math.Floor(dmg * 1.5);
+        var role = ComboTracker.ParseComboRole(definition.ComboRole);
+
+        if (string.Equals(definition.Archetype, "COMMONER", StringComparison.OrdinalIgnoreCase))
+        {
+            dmg += (target?.Debt ?? 0) + State.Player.CommonerDamageBonusThisTurn;
+        }
+        if (role == ComboRole.Chainer && State.Player.NextChainerDamageBonus > 0)
+        {
+            dmg += State.Player.NextChainerDamageBonus;
+        }
+        if (role == ComboRole.Finisher)
+        {
+            if (_kungFu is not null && _kungFu.HasTrait("trait_sword_tinnitus")) dmg += 6;
+            if (State.Player.ActivePowers.Any(p => p.PowerId == "power_gongyoutongxin_awaken"))
+            {
+                dmg += CountCommonCardsInDeck() * 2;
+            }
+            if (State.Player.NextFinisherDamagePercentBonus > 0)
+            {
+                dmg = (int)((long)dmg * (100 + State.Player.NextFinisherDamagePercentBonus) / 100);
+            }
+        }
         if (State.Player.WeakTurns > 0) dmg = Math.Max(1, (int)Math.Floor(dmg * 0.75));
-
-        EnemyState? target = null;
-        if (previewTargetEnemyIndex.HasValue && previewTargetEnemyIndex.Value >= 0 && previewTargetEnemyIndex.Value < State.Enemies.Count)
-            target = State.Enemies[previewTargetEnemyIndex.Value];
-
         if (target is { Hp: > 0 } && (target.IsStunned || target.VulnerableTurns > 0))
             dmg = (int)Math.Floor(dmg * 1.5);
         if (_ledger.AuditEmpowerActive)
@@ -1523,111 +1727,46 @@ public sealed class CombatEngine
         return dmg;
     }
 
-    private void DescribeEffectsList(
-        IReadOnlyList<CardEffectDefinition> effects,
-        bool upgraded,
-        bool highlightFinisher,
-        int? targetIdx,
-        List<string> clauses,
-        HashSet<string> keywords)
+    private int CountCommonCardsInDeck()
+        => State.Deck.DrawPile.Count(c => string.Equals(c.Definition.Rarity, "COMMON", StringComparison.OrdinalIgnoreCase))
+            + State.Deck.Hand.Count(c => string.Equals(c.Definition.Rarity, "COMMON", StringComparison.OrdinalIgnoreCase))
+            + State.Deck.DiscardPile.Count(c => string.Equals(c.Definition.Rarity, "COMMON", StringComparison.OrdinalIgnoreCase))
+            + State.Deck.Limbo.Count(c => string.Equals(c.Definition.Rarity, "COMMON", StringComparison.OrdinalIgnoreCase));
+
+    private static void CollectPreviewKeywords(IReadOnlyList<CardEffectDefinition>? effects, HashSet<string> keywords)
     {
+        if (effects is null) return;
         foreach (var eff in effects)
         {
-            int val = upgraded ? eff.Upgraded : eff.Base;
-            string op = eff.Op.ToUpperInvariant();
-            string targetText = eff.Target?.ToUpperInvariant() == "ALL_ENEMIES" ? "全体敌人" : "敌人";
-            switch (op)
+            if (eff is null) continue;
+            switch ((eff.Op ?? string.Empty).Trim().ToUpperInvariant())
             {
-                case "DEAL_DAMAGE":
-                    int dmg = ScalePreviewDamage(val, highlightFinisher, targetIdx);
-                    int h = Math.Max(1, eff.Hits);
-                    clauses.Add(h > 1 ? $"对{targetText}造成 {dmg}×{h} 点伤害" : $"对{targetText}造成 {dmg} 点伤害");
-                    break;
+                case "GAIN_RESOURCE":
                 case "CONSUME_RESOURCE_DAMAGE":
                     keywords.Add("SWORD_INTENT");
-                    int rDmg = ScalePreviewDamage(val, highlightFinisher, targetIdx);
-                    clauses.Add($"消耗全部剑意，对{targetText}造成 {rDmg} 点基础伤害（每层额外增伤）");
-                    break;
-                case "CONSUME_DEBT_DAMAGE":
-                    keywords.Add("DEBT");
-                    int dDmg = ScalePreviewDamage(val, highlightFinisher, targetIdx);
-                    clauses.Add($"结算欠账，对{targetText}造成 {dDmg} 点基础伤害与欠账真伤");
-                    break;
-                case "GAIN_BLOCK":
-                    int blk = State.Player.NoBlockThisTurn ? 0 : val;
-                    clauses.Add($"获得 {blk} 点架势");
-                    break;
-                case "APPLY_PARRY":
-                    int pBlk = State.Player.NoBlockThisTurn ? 0 : val;
-                    string styleTxt = eff.ParryStyle?.ToUpperInvariant() == "SOFT" ? "柔劲招架(柔破刚)" : "刚劲招架(刚破快)";
-                    keywords.Add(eff.ParryStyle?.ToUpperInvariant() == "SOFT" ? "SOFT_PARRY" : "HARD_PARRY");
-                    clauses.Add($"获得 {pBlk} 点架势并进入{styleTxt}");
-                    break;
-                case "BREAK_POSTURE":
-                    clauses.Add($"削减{targetText} {val} 点定力");
-                    break;
-                case "DRAW_CARDS":
-                    clauses.Add($"抽 {val} 张牌");
-                    break;
-                case "GAIN_QI":
-                    clauses.Add($"回复 {val} 点真气");
-                    break;
-                case "GAIN_RESOURCE":
-                    keywords.Add("SWORD_INTENT");
-                    clauses.Add($"获得 {val} 层「剑意」");
                     break;
                 case "APPLY_DEBT":
-                    keywords.Add("DEBT");
-                    clauses.Add($"施加 {val} 层「欠账」");
-                    break;
                 case "DOUBLE_DEBT":
+                case "CONSUME_DEBT_DAMAGE":
                     keywords.Add("DEBT");
-                    clauses.Add("目标「欠账」翻倍");
                     break;
                 case "MODIFY_INSIGHT":
                     keywords.Add("INSIGHT");
-                    clauses.Add(val > 0 ? $"窥真 +{val}" : $"窥真 {val}");
                     break;
                 case "BURN_POLLUTION":
-                    keywords.Add("POLLUTION");
-                    clauses.Add($"焚毁手牌中至多 {Math.Max(1, val)} 张污染牌");
-                    break;
                 case "INJECT_CARD":
                     keywords.Add("POLLUTION");
-                    clauses.Add($"向牌库塞入 {Math.Max(1, eff.Count)} 张污染牌");
                     break;
-                case "GRANT_LEDGER_GRUDGE":
-                    clauses.Add($"工钱怨念 +{val}");
-                    break;
-                case "HEAL":
-                    clauses.Add($"回复 {val} 点气血");
-                    break;
-                case "CONDITIONAL":
-                    if (eff.Then is { Count: > 0 })
-                    {
-                        var sub = new List<string>();
-                        DescribeEffectsList(eff.Then, upgraded, highlightFinisher, targetIdx, sub, keywords);
-                        if (sub.Count > 0)
-                        {
-                            string condTxt = FormatConditionLabel(eff.Condition);
-                            clauses.Add($"若{condTxt}：{string.Join("，", sub)}");
-                        }
-                    }
+                case "APPLY_PARRY":
+                    keywords.Add(string.Equals(eff.ParryStyle, "SOFT", StringComparison.OrdinalIgnoreCase) ? "SOFT_PARRY" : "HARD_PARRY");
                     break;
             }
+            CollectPreviewKeywords(eff.Then, keywords);
+            CollectPreviewKeywords(eff.IfTrue, keywords);
+            CollectPreviewKeywords(eff.IfFalse, keywords);
+            CollectPreviewKeywords(eff.ParryCounterEffects, keywords);
         }
     }
-
-    private static string FormatConditionLabel(string? condition) => (condition ?? string.Empty).ToUpperInvariant() switch
-    {
-        "IS_FIRST_CARD_OF_TURN" => "为本回合首张牌",
-        "IS_COMBO_CHAINER" => "触发连招承接",
-        "IS_COMBO_FINISHER" => "触发连招收势",
-        "TARGET_STAGGERED" => "目标处于门户大开",
-        "TARGET_HAS_DEBT" => "目标身负欠账",
-        "HAND_HAS_POLLUTION" => "手牌含污染牌",
-        _ => "满足条件",
-    };
 
     private sealed record EnemyHitAction(string EnemyId, EnemyIntentDefinition Intent) : ICombatAction
     {

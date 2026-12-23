@@ -107,7 +107,8 @@ public sealed class RunController
         CardCatalog starterCatalog,
         string? archetypeOverride = null,
         int initialInsight = 0,
-        int? budgetOverride = null)
+        int? budgetOverride = null,
+        bool borrowTools = false)
     {
         ArgumentNullException.ThrowIfNull(meta);
         ArgumentNullException.ThrowIfNull(starterCatalog);
@@ -168,7 +169,43 @@ public sealed class RunController
             StartingGrudge = modifiers.StartingGrudge,
         };
 
+        if (borrowTools)
+        {
+            ApplyBorrowedToolsOpening(meta);
+        }
+
         return built;
+    }
+
+    /// <summary>
+    /// First-run "带上家伙事" opener: swaps up to three still-present basic strikes for the
+    /// commoner trio (敲门催债 / 扁担横扫 / 结清零头) without overwriting library loadout picks.
+    /// </summary>
+    private void ApplyBorrowedToolsOpening(MetaSaveData meta)
+    {
+        string[] loanerIds = ["sj_qiaomen", "sj_biandan", "sj_lingtou"];
+        int loanerIndex = 0;
+        for (int i = 0; i < State.Deck.Count && loanerIndex < loanerIds.Length; i++)
+        {
+            if (!string.Equals(State.Deck[i].Id, "base_strike", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!_mergedCards.CardsById.TryGetValue(loanerIds[loanerIndex], out var loaner))
+            {
+                continue;
+            }
+
+            State.Deck[i] = loaner;
+            loanerIndex++;
+        }
+
+        State.BorrowedToolsActive = true;
+        if (meta.NarrativeFlags is { CompletedRuns: 0 })
+        {
+            State.ForceOpeningGatekeeper = true;
+        }
     }
 
     /// <summary>
@@ -231,6 +268,8 @@ public sealed class RunController
             ActiveEncounterId = State.ActiveEncounter?.Id,
             LastEncounterResultText = State.LastEncounterResultText,
             IsAmbushCombat = State.IsAmbushCombat,
+            BorrowedToolsActive = State.BorrowedToolsActive,
+            ForceOpeningGatekeeper = State.ForceOpeningGatekeeper,
             MainKungFu = State.KungFu.MainSlot is { } main
                 ? new KungFuSlotDto { Id = main.Definition.Id, Level = main.Level, BreakthroughProgress = main.BreakthroughProgress }
                 : null,
@@ -349,6 +388,8 @@ public sealed class RunController
                 : null,
             LastEncounterResultText = snapshot.LastEncounterResultText,
             IsAmbushCombat = snapshot.IsAmbushCombat,
+            BorrowedToolsActive = snapshot.BorrowedToolsActive,
+            ForceOpeningGatekeeper = snapshot.ForceOpeningGatekeeper,
         };
 
         state.VisitedNodeIds.AddRange(snapshot.VisitedNodeIds);
@@ -707,6 +748,20 @@ public sealed class RunController
         return true;
     }
 
+    /// <summary>Explicit developer-debug command for adjusting coins or insight outside combat.</summary>
+    public void ApplyDebugAdjustments(int silverDelta = 0, int insightDelta = 0)
+    {
+        EnsureRun();
+        if (silverDelta != 0)
+        {
+            State.Silver = Math.Max(0, State.Silver + silverDelta);
+        }
+        if (insightDelta != 0)
+        {
+            State.Insight = Math.Clamp(State.Insight + insightDelta, 0, 100);
+        }
+    }
+
     /// <summary>Runs the deterministic combat bot on <see cref="ActiveCombat"/> until Victory/Defeat and syncs outcome.</summary>
     public CombatOutcome RunAutomatedBotCombat(int maxTurns = 50, int maxPlaysPerTurn = 32)
     {
@@ -838,6 +893,13 @@ public sealed class RunController
 
     private IReadOnlyList<EnemyDefinition> PickNormalEnemies(int row)
     {
+        // First-run borrowed-tools onboarding: the very first row-0 fight is always the gatekeeper.
+        if (State.ForceOpeningGatekeeper && _combatCounter == 0 && row == 0)
+        {
+            State.ForceOpeningGatekeeper = false;
+            return [_act1Enemies.EnemiesById["enemy_02_gatekeeper"]];
+        }
+
         // Tiered Act 1 normal pool: rows 0..2 use introductory 3-enemy pool to prevent zero-meta walling.
         int maxRoll = row <= 2 ? 3 : 5;
         int roll = _rng!.MapRng.NextInt(maxRoll);
@@ -893,10 +955,10 @@ public sealed class RunController
     {
         State.MarketCards.Clear();
         var pool = GetArchetypeCardPool();
-        for (int i = 0; i < 3 && pool.Length > 0; i++)
-        {
-            State.MarketCards.Add(pool[_rng!.MapRng.NextInt(pool.Length)]);
-        }
+        if (pool.Length == 0) return;
+
+        var chosen = PickDistinctCards(pool, Math.Min(3, pool.Length));
+        State.MarketCards.AddRange(chosen);
         State.MarketPotionId = PotionCatalog.AllPotions[_rng!.MapRng.NextInt(PotionCatalog.AllPotions.Count)].Id;
     }
 
@@ -904,21 +966,55 @@ public sealed class RunController
     {
         State.PendingRewardCards.Clear();
         var pool = GetArchetypeCardPool();
-        if (pool.Length == 0) return;
+        if (pool.Length == 0 || count <= 0) return;
+
+        int target = Math.Min(count, pool.Length);
+        var selected = new List<CardDefinition>(target);
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
 
         // First combat reward guarantees at least 1 OPENER and 1 CHAINER so zero-meta runs experience 3-stage combos early.
         if (State.VisitedNodeIds.Count <= 2 && count >= 3)
         {
             var openers = pool.Where(c => string.Equals(c.ComboRole, "OPENER", StringComparison.OrdinalIgnoreCase)).ToArray();
             var chainers = pool.Where(c => string.Equals(c.ComboRole, "CHAINER", StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (openers.Length > 0) State.PendingRewardCards.Add(openers[_rng!.MapRng.NextInt(openers.Length)]);
-            if (chainers.Length > 0) State.PendingRewardCards.Add(chainers[_rng!.MapRng.NextInt(chainers.Length)]);
+            if (openers.Length > 0)
+            {
+                var opener = openers[_rng!.MapRng.NextInt(openers.Length)];
+                if (usedIds.Add(opener.Id)) selected.Add(opener);
+            }
+
+            if (chainers.Length > 0)
+            {
+                var availableChainers = chainers.Where(c => !usedIds.Contains(c.Id)).ToArray();
+                if (availableChainers.Length > 0)
+                {
+                    var chainer = availableChainers[_rng!.MapRng.NextInt(availableChainers.Length)];
+                    if (usedIds.Add(chainer.Id)) selected.Add(chainer);
+                }
+            }
         }
 
-        while (State.PendingRewardCards.Count < count)
+        while (selected.Count < target)
         {
-            State.PendingRewardCards.Add(pool[_rng!.MapRng.NextInt(pool.Length)]);
+            var candidate = pool[_rng!.MapRng.NextInt(pool.Length)];
+            if (!usedIds.Add(candidate.Id)) continue;
+            selected.Add(candidate);
         }
+
+        State.PendingRewardCards.AddRange(selected);
+    }
+
+    private List<CardDefinition> PickDistinctCards(CardDefinition[] pool, int count)
+    {
+        var selected = new List<CardDefinition>(count);
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        while (selected.Count < count)
+        {
+            var candidate = pool[_rng!.MapRng.NextInt(pool.Length)];
+            if (!usedIds.Add(candidate.Id)) continue;
+            selected.Add(candidate);
+        }
+        return selected;
     }
 
     private CardDefinition[] GetArchetypeCardPool()

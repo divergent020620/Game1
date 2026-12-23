@@ -2,8 +2,13 @@
 chcp 65001 >nul
 setlocal
 
-set "DOTNET_ROOT=%USERPROFILE%\.dotnet"
-set "PATH=%USERPROFILE%\.dotnet;%PATH%"
+if exist "%ProgramFiles%\dotnet\host\fxr" (
+    set "DOTNET_ROOT=%ProgramFiles%\dotnet"
+) else if exist "%USERPROFILE%\.dotnet\host\fxr" (
+    set "DOTNET_ROOT=%USERPROFILE%\.dotnet"
+)
+if defined DOTNET_ROOT set "PATH=%DOTNET_ROOT%;%PATH%"
+
 set "GODOT_EXE=%LOCALAPPDATA%\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64.exe"
 set "PROJECT_DIR=%~dp0godot"
 
